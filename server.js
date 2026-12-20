@@ -19,17 +19,42 @@ function defaultEvent() {
     closeDate: '', autoNext: false, status: 'inscripcion', closedAt: null, courtsManual: false,
   };
 }
-let state = { version: 1, event: defaultEvent(), players: [], rounds: [] };
+// Se guardan varios torneos. `state` apunta al torneo con el que se está trabajando en cada pedido.
+let db = { version: 1, events: [] };
+let state = null;
+
+function slugify(t) {
+  return String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'torneo';
+}
+function createEvent(name) {
+  let id = slugify(name), n = 2;
+  while (db.events.some((e) => e.id === id)) id = `${slugify(name)}-${n++}`;
+  const ev = defaultEvent();
+  ev.name = name;
+  const obj = { id, createdAt: Date.now(), event: ev, players: [], rounds: [] };
+  db.events.push(obj);
+  return obj;
+}
+// Torneo por defecto para /inscripcion y /tv sin torneo: el más nuevo que no esté cerrado
+function defaultEventObj() {
+  const open = db.events.filter((e) => e.event.status !== 'cerrado');
+  return (open.length ? open : db.events).slice().sort((a, b) => b.createdAt - a.createdAt)[0] || null;
+}
+function withEvent(req, res, next) {
+  state = db.events.find((e) => e.id === req.params.eid) || null;
+  if (!state) return res.status(404).json({ error: 'No existe ese torneo.' });
+  next();
+}
 
 let saveChain = Promise.resolve();
 const clients = new Set();
 
 function commit() {
-  try { autoCourts(); } catch (e) { /* sin datos suficientes */ }
-  state.version++;
-  const snapshot = JSON.parse(JSON.stringify(state));
+  try { if (state) autoCourts(); } catch (e) { /* sin datos suficientes */ }
+  db.version++;
+  const snapshot = JSON.parse(JSON.stringify(db));
   saveChain = saveChain.then(() => store.save(snapshot)).catch((e) => console.error('Error guardando:', e));
-  for (const res of clients) res.write(`data: ${state.version}\n\n`);
+  for (const res of clients) res.write(`data: ${db.version}\n\n`);
   return saveChain;
 }
 
@@ -106,18 +131,18 @@ function roundText() {
 app.get('/api/stream', (req, res) => {
   res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   res.flushHeaders();
-  res.write(`data: ${state.version}\n\n`);
+  res.write(`data: ${db.version}\n\n`);
   clients.add(res);
   req.on('close', () => clients.delete(res));
 });
 setInterval(() => { for (const res of clients) res.write(': ping\n\n'); }, 25000);
 
 // ---------- Público ----------
-app.get('/api/public', (req, res) => {
+app.get('/api/e/:eid/public', withEvent, (req, res) => {
   res.json({ event: publicEvent(), registered: state.players.filter(M.isPlayer).length, maxPlayers: state.event.maxPlayers });
 });
 
-app.post('/api/register', (req, res) => {
+app.post('/api/e/:eid/register', withEvent, (req, res) => {
   if (!registrationOpen()) return res.status(400).json({ error: 'La inscripción está cerrada. Hablá con la organizadora.' });
   const data = playerFromBody(req.body || {});
   if (data.name.length < 3) return res.status(400).json({ error: 'Poné tu nombre y apellido.' });
@@ -134,7 +159,11 @@ app.post('/api/register', (req, res) => {
 });
 
 function playerByToken(req, res) {
-  const p = state.players.find((x) => x.token === req.params.token);
+  let p = null;
+  for (const ev of db.events) {
+    p = ev.players.find((x) => x.token === req.params.token);
+    if (p) { state = ev; break; }
+  }
   if (!p) { res.status(404).json({ error: 'No encontramos tu inscripción. Revisá el link.' }); return null; }
   return p;
 }
@@ -171,6 +200,7 @@ app.get('/api/me/:token', (req, res) => {
   }
   res.json({
     now: Date.now(),
+    eventId: state.id,
     event: publicEvent(),
     me: { name: p.name, present: !!p.present, active: p.active !== false, plays: p.plays !== false },
     round: r ? { n: r.n, startedAt: r.startedAt, endsAt: r.endsAt, complete: M.roundComplete(r) } : null,
@@ -226,7 +256,7 @@ app.post('/api/me/:token/confirm', (req, res) => {
 });
 
 // ---------- TV ----------
-app.get('/api/tv', (req, res) => {
+app.get('/api/e/:eid/tv', withEvent, (req, res) => {
   const r = currentRound();
   res.json({
     now: Date.now(),
@@ -257,7 +287,24 @@ app.use('/api/admin', admin);
 
 app.post('/api/admin/login', (req, res) => res.json({ ok: true }));
 
-app.get('/api/admin/state', (req, res) => {
+// Lista de torneos
+app.get('/api/admin/events', (req, res) => {
+  res.json(db.events.slice().sort((a, b) => b.createdAt - a.createdAt).map((e) => ({
+    id: e.id, name: e.event.name, date: e.event.date || '', status: e.event.status, createdAt: e.createdAt,
+    players: e.players.filter(M.isPlayer).length, rounds: e.rounds.length,
+  })));
+});
+
+app.delete('/api/admin/events/:eid', (req, res) => {
+  const i = db.events.findIndex((e) => e.id === req.params.eid);
+  if (i < 0) return res.status(404).json({ error: 'No existe ese torneo.' });
+  db.events.splice(i, 1);
+  state = null;
+  commit();
+  res.json({ ok: true });
+});
+
+app.get('/api/admin/e/:eid/state', withEvent, (req, res) => {
   const r = currentRound();
   res.json({
     now: Date.now(),
@@ -269,6 +316,7 @@ app.get('/api/admin/state', (req, res) => {
     ranking: M.ranking(state),
     roundText: roundText(),
     plan: plan(),
+    id: state.id,
   });
 });
 
@@ -302,7 +350,7 @@ const num = (v, min, max, def) => {
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
 };
 
-app.post('/api/admin/config', (req, res) => {
+app.post('/api/admin/e/:eid/config', withEvent, (req, res) => {
   const b = req.body || {}, e = state.event;
   if (b.name !== undefined) e.name = cleanText(b.name, 80) || e.name;
   if (b.courtsAvailable !== undefined) e.courtsAvailable = num(b.courtsAvailable, 1, 30, e.courtsAvailable);
@@ -320,7 +368,7 @@ app.post('/api/admin/config', (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/admin/players', (req, res) => {
+app.post('/api/admin/e/:eid/players', withEvent, (req, res) => {
   const data = playerFromBody(req.body || {});
   if (data.name.length < 2) return res.status(400).json({ error: 'Falta el nombre.' });
   const p = { id: newId(), token: newToken(), ...data, present: !!req.body.present, active: true, createdAt: Date.now() };
@@ -329,7 +377,7 @@ app.post('/api/admin/players', (req, res) => {
   res.json({ ok: true, id: p.id });
 });
 
-app.put('/api/admin/players/:id', (req, res) => {
+app.put('/api/admin/e/:eid/players/:id', withEvent, (req, res) => {
   const p = byId(req.params.id);
   if (!p) return res.status(404).json({ error: 'No existe.' });
   const b = req.body || {};
@@ -343,7 +391,7 @@ app.put('/api/admin/players/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-app.delete('/api/admin/players/:id', (req, res) => {
+app.delete('/api/admin/e/:eid/players/:id', withEvent, (req, res) => {
   const id = req.params.id;
   const used = state.rounds.some((r) => r.resting.includes(id) || r.matches.some((m) => m.a.includes(id) || m.b.includes(id)));
   if (used) return res.status(400).json({ error: 'Ya figura en rondas jugadas. Usá "Sacar del torneo" en lugar de borrar.' });
@@ -352,7 +400,7 @@ app.delete('/api/admin/players/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/admin/round', (req, res) => {
+app.post('/api/admin/e/:eid/round', withEvent, (req, res) => {
   if (state.event.status === 'cerrado') return res.status(400).json({ error: 'El torneo está cerrado.' });
   const r = currentRound();
   if (r && !M.roundComplete(r) && !req.body.force) {
@@ -367,7 +415,7 @@ app.post('/api/admin/round', (req, res) => {
   }
 });
 
-app.post('/api/admin/round/undo', (req, res) => {
+app.post('/api/admin/e/:eid/round/undo', withEvent, (req, res) => {
   const r = currentRound();
   if (!r) return res.status(400).json({ error: 'No hay rondas.' });
   if (r.matches.some((m) => m.status === 'ok') && !req.body.force) {
@@ -379,7 +427,7 @@ app.post('/api/admin/round/undo', (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/admin/result', (req, res) => {
+app.post('/api/admin/e/:eid/result', withEvent, (req, res) => {
   const { round, court, a, b, clear } = req.body || {};
   const r = state.rounds.find((x) => x.n === Number(round));
   const m = r && r.matches.find((x) => x.court === Number(court));
@@ -396,7 +444,7 @@ app.post('/api/admin/result', (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/admin/timer', (req, res) => {
+app.post('/api/admin/e/:eid/timer', withEvent, (req, res) => {
   const r = currentRound();
   if (!r) return res.status(400).json({ error: 'No hay ronda.' });
   const add = Number(req.body.addMinutes || 0);
@@ -410,25 +458,25 @@ app.post('/api/admin/timer', (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/admin/close', (req, res) => {
+app.post('/api/admin/e/:eid/close', withEvent, (req, res) => {
   state.event.status = 'cerrado';
   state.event.closedAt = Date.now();
   commit();
   res.json({ ok: true });
 });
 
-app.post('/api/admin/reopen', (req, res) => {
+app.post('/api/admin/e/:eid/reopen', withEvent, (req, res) => {
   state.event.status = state.rounds.length ? 'jugando' : 'inscripcion';
   commit();
   res.json({ ok: true });
 });
 
-app.post('/api/admin/new-event', (req, res) => {
+app.post('/api/admin/events', (req, res) => {
   const b = req.body || {};
   const name = cleanText(b.name, 80);
-  if (name.length < 3) return res.status(400).json({ error: 'Poné el nombre del evento.' });
-  const ev = defaultEvent();
-  ev.name = name;
+  if (name.length < 3) return res.status(400).json({ error: 'Poné el nombre del torneo.' });
+  state = createEvent(name);
+  const ev = state.event;
   ev.hours = num(b.hours, 0.5, 24, 3);
   ev.roundMinutes = num(b.roundMinutes, 5, 120, 20);
   ev.gamesPerMatch = num(b.gamesPerMatch, 1, 9, 3);
@@ -437,14 +485,11 @@ app.post('/api/admin/new-event', (req, res) => {
   ev.courts = ev.courtsAvailable;
   ev.closeDate = cleanText(b.closeDate, 30);
   ev.date = cleanText(b.date, 30);
-  state.event = ev;
-  state.players = [];
-  state.rounds = [];
   commit();
-  res.json({ ok: true });
+  res.json({ ok: true, id: state.id });
 });
 
-app.post('/api/admin/reset', (req, res) => {
+app.post('/api/admin/e/:eid/reset', withEvent, (req, res) => {
   const mode = req.body.mode;
   if (mode === 'rondas') {
     state.rounds = [];
@@ -461,7 +506,7 @@ app.post('/api/admin/reset', (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/admin/test-players', (req, res) => {
+app.post('/api/admin/e/:eid/test-players', withEvent, (req, res) => {
   const n = num(req.body.n, 1, 60, 12);
   const start = state.players.filter((p) => p.test).length;
   for (let i = 0; i < n; i++) {
@@ -471,7 +516,7 @@ app.post('/api/admin/test-players', (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/admin/test-players/delete', (req, res) => {
+app.post('/api/admin/e/:eid/test-players/delete', withEvent, (req, res) => {
   const ids = new Set(state.players.filter((p) => p.test).map((p) => p.id));
   const used = state.rounds.some((r) => r.resting.some((id) => ids.has(id)) || r.matches.some((m) => [...m.a, ...m.b].some((id) => ids.has(id))));
   if (used) return res.status(400).json({ error: 'Hay rondas con jugadores de prueba. Primero tocá "Borrar rondas".' });
@@ -500,7 +545,7 @@ app.post('/api/admin/calc', (req, res) => {
   }));
 });
 
-app.get('/api/admin/export.csv', (req, res) => {
+app.get('/api/admin/e/:eid/export.csv', withEvent, (req, res) => {
   const rows = [['Posición', 'Nombre', 'Partidos', 'Games ganados', 'Games en contra', 'Diferencia', 'Promedio por partido']];
   for (const r of M.ranking(state)) rows.push([r.pos, r.name, r.matches, r.games, r.against, r.diff, r.avg.toFixed(2).replace('.', ',')]);
   const csv = '\ufeff' + rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
@@ -517,17 +562,35 @@ app.get('/logo', (req, res) => {
   }
   res.status(404).end();
 });
-app.get('/', (req, res) => res.redirect('/inscripcion'));
-app.get('/inscripcion', (req, res) => res.sendFile(path.join(pub, 'inscripcion.html')));
+// Sin torneo en la dirección: va al torneo abierto más nuevo
+const toDefault = (page) => (req, res) => {
+  const e = defaultEventObj();
+  if (!e) return res.status(404).send('Todavía no hay torneos creados.');
+  res.redirect(`/e/${e.id}/${page}`);
+};
+app.get('/', toDefault('inscripcion'));
+app.get('/inscripcion', toDefault('inscripcion'));
+app.get('/tv', toDefault('tv'));
+app.get('/e/:eid/inscripcion', (req, res) => res.sendFile(path.join(pub, 'inscripcion.html')));
+app.get('/e/:eid/tv', (req, res) => res.sendFile(path.join(pub, 'tv.html')));
 app.get('/j/:token', (req, res) => res.sendFile(path.join(pub, 'jugador.html')));
-app.get('/tv', (req, res) => res.sendFile(path.join(pub, 'tv.html')));
 app.get('/admin', (req, res) => res.sendFile(path.join(pub, 'admin.html')));
 app.use(express.static(pub, { index: false }));
 
 (async () => {
   await store.init();
   const saved = await store.load();
-  if (saved) state = { ...state, ...saved, event: { ...defaultEvent(), ...saved.event } };
-  else await store.save(state);
+  if (saved && Array.isArray(saved.events)) {
+    db = saved;
+    for (const e of db.events) e.event = { ...defaultEvent(), ...e.event };
+  } else if (saved && saved.event) {
+    // Datos de la versión anterior (un solo torneo): pasan a ser el primer torneo de la lista
+    const ev = { ...defaultEvent(), ...saved.event };
+    db = { version: saved.version || 1, events: [{ id: slugify(ev.name), createdAt: Date.now(), event: ev, players: saved.players || [], rounds: saved.rounds || [] }] };
+    await store.save(db);
+  } else {
+    createEvent('Cumple de Pancho');
+    await store.save(db);
+  }
   app.listen(PORT, () => console.log(`Torneo listo en http://localhost:${PORT}`));
 })().catch((e) => { console.error(e); process.exit(1); });

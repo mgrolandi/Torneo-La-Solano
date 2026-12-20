@@ -1,4 +1,6 @@
 // Funciones comunes a todas las pantallas
+// Torneo de la dirección: /e/<torneo>/...
+const EID = decodeURIComponent((location.pathname.match(/^\/e\/([^/]+)/) || [])[1] || '');
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -52,7 +54,7 @@ function header(extra = '') {
 }
 function setTitle(t) {
   const el = $('#hdrEvento');
-  if (el) el.textContent = hdrExtra ? `${t} · ${hdrExtra}` : t;
+  if (el) el.textContent = t && hdrExtra ? `${t} · ${hdrExtra}` : (t || hdrExtra);
   document.title = t + ' – Torneos a la mejicana';
 }
 

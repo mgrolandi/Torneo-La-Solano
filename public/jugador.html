@@ -65,7 +65,6 @@
 <script>
 header();
 const token = location.pathname.split('/').pop();
-localStorage.setItem('miToken', token);
 if (new URLSearchParams(location.search).has('nuevo')) {
   $('#bienvenida').classList.remove('oculto');
   history.replaceState(null, '', location.pathname);
@@ -80,6 +79,7 @@ async function refresh() {
     $('#nombre').textContent = e.message; return;
   }
   setServerNow(data.now);
+  localStorage.setItem('tok_' + data.eventId, token);
   setTitle(data.event.name);
   render();
 }

@@ -68,13 +68,13 @@ pick('plays', (v) => { plays = v; $('#nivelBox').classList.toggle('oculto', v ==
 pick('level', (v) => { level = v; }, true);
 
 async function init() {
-  const info = await api('/api/public');
+  const info = await api(`/api/e/${EID}/public`);
   setTitle(info.event.name);
   $('#titulo').textContent = 'Inscripción – ' + info.event.name;
   if (info.event.closeDate) {
     $('#cierre').textContent = 'La inscripción cierra el ' + new Date(info.event.closeDate).toLocaleString('es-AR', { dateStyle: 'full', timeStyle: 'short' }) + '.';
   }
-  const token = localStorage.getItem('miToken');
+  const token = localStorage.getItem('tok_' + EID);
   if (token && !location.hash.includes('otra')) {
     try {
       const me = await api('/api/me/' + token);
@@ -95,8 +95,8 @@ $('#form').addEventListener('submit', async (e) => {
   $('#err').textContent = '';
   $('#enviar').disabled = true;
   try {
-    const r = await api('/api/register', { method: 'POST', body: { name: $('#name').value, phone: $('#phone').value, plays: plays === 'si', level } });
-    localStorage.setItem('miToken', r.token);
+    const r = await api(`/api/e/${EID}/register`, { method: 'POST', body: { name: $('#name').value, phone: $('#phone').value, plays: plays === 'si', level } });
+    localStorage.setItem('tok_' + EID, r.token);
     location.href = '/j/' + r.token + '?nuevo=1';
   } catch (err) {
     $('#err').textContent = err.message;

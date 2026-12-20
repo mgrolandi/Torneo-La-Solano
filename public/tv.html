@@ -59,7 +59,7 @@
 <script>
 const MEDAL = ['🥇', '🥈', '🥉'];
 async function refresh() {
-  const d = await api('/api/tv');
+  const d = await api(`/api/e/${EID}/tv`);
   setServerNow(d.now);
   document.title = d.event.name + ' – TV';
   $('#nombre').textContent = d.event.name;
@@ -78,7 +78,7 @@ async function refresh() {
   }
 
   if (!r) {
-    const url = location.origin + '/inscripcion';
+    const url = location.origin + `/e/${EID}/inscripcion`;
     $('#cuerpo').style.display = 'block';
     $('#cuerpo').innerHTML = `<div class="espera" style="height:100%"><img src="/api/qr.svg?text=${encodeURIComponent(url)}" alt="QR"><div><div class="big">¡Anotate!</div><p>Escaneá el código o entrá a<br><b>${esc(url.replace(/^https?:\/\//, ''))}</b></p><p>Presentes: <b>${d.present}</b> de ${d.registered} inscriptos</p></div></div>`;
     $('#pie').innerHTML = '';

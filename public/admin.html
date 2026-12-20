@@ -46,8 +46,31 @@
   </div></main>
 </div>
 
+<div id="home" class="oculto">
+  <main>
+    <div class="card">
+      <h1>Torneos</h1>
+      <div id="listaTorneos"></div>
+    </div>
+      <div class="card">
+        <h2>Crear un torneo nuevo</h2>
+        <label>Nombre del torneo</label><input id="nvNombre" placeholder="Ej.: Torneo de Navidad">
+        <div class="grid2">
+          <div><label>Fecha del evento</label><input id="nvFecha" type="date"></div>
+          <div><label>Duración (horas)</label><input id="nvHoras" type="number" value="3" min="0.5" step="0.5" inputmode="decimal"></div>
+          <div><label>Canchas disponibles en el club</label><input id="nvDisp" type="number" value="4" min="1" inputmode="numeric"></div>
+          <div><label>Máximo de jugadores</label><input id="nvMax" type="number" value="30" min="4" inputmode="numeric"></div>
+          <div><label>Minutos por ronda</label><input id="nvMin" type="number" value="20" min="5" inputmode="numeric"></div>
+          <div><label>Games por partido</label><input id="nvGames" type="number" value="3" min="1" max="9" inputmode="numeric"></div>
+        </div>
+        <button class="btn-dark btn-block" id="crearEvento">Crear torneo y abrir inscripción</button>
+      </div>
+  </main>
+</div>
+
 <div id="panel" class="oculto">
   <nav class="tabs" id="tabs">
+    <button class="btn-dark" id="volver" style="background:var(--acento);color:#fff">← Torneos</button>
     <button data-t="evento">1. Evento</button>
     <button data-t="jugadores">2. Inscriptos</button>
     <button data-t="torneo">3. Torneo</button>
@@ -155,20 +178,6 @@
         <button class="btn-block" id="guardar">Guardar</button>
       </div>
       <div class="card">
-        <h2>Crear un evento nuevo</h2>
-        <p class="muted">Arranca de cero: se borran los inscriptos, las rondas y los resultados del evento actual. Si querés guardar la tabla, antes tocá “Exportar tabla” en Torneo.</p>
-        <label>Nombre del evento</label><input id="nvNombre" placeholder="Ej.: Torneo de Navidad">
-        <div class="grid2">
-          <div><label>Fecha del evento</label><input id="nvFecha" type="date"></div>
-          <div><label>Duración (horas)</label><input id="nvHoras" type="number" value="3" min="0.5" step="0.5" inputmode="decimal"></div>
-          <div><label>Canchas disponibles en el club</label><input id="nvDisp" type="number" value="4" min="1" inputmode="numeric"></div>
-          <div><label>Máximo de jugadores</label><input id="nvMax" type="number" value="30" min="4" inputmode="numeric"></div>
-          <div><label>Minutos por ronda</label><input id="nvMin" type="number" value="20" min="5" inputmode="numeric"></div>
-          <div><label>Games por partido</label><input id="nvGames" type="number" value="3" min="1" max="9" inputmode="numeric"></div>
-        </div>
-        <button class="btn-dark btn-block" id="crearEvento">Crear evento y abrir inscripción</button>
-      </div>
-      <div class="card">
         <h2>Volver a jugar el mismo evento</h2>
         <button class="btn-sec btn-block" id="resetRondas">Borrar rondas y resultados (quedan los inscriptos)</button>
       </div>
@@ -219,13 +228,17 @@
 <script>
 header('Panel');
 let S = null, tab = null, busqueda = '';
+// Torneo abierto en el panel: /admin#/e/<torneo>
+const curEid = () => decodeURIComponent((location.hash.match(/^#\/e\/(.+)$/) || [])[1] || '');
+const EB = () => '/api/admin/e/' + encodeURIComponent(curEid());
+const evUrl = (page) => location.origin + '/e/' + curEid() + '/' + page;
 
 const A = (path, opts = {}) => api(path, { ...opts, admin: true });
 
 async function login() {
   try { await A('/api/admin/login', { method: 'POST' }); }
-  catch (e) { $('#login').classList.remove('oculto'); $('#panel').classList.add('oculto'); return false; }
-  $('#login').classList.add('oculto'); $('#panel').classList.remove('oculto');
+  catch (e) { $('#login').classList.remove('oculto'); $('#panel').classList.add('oculto'); $('#home').classList.add('oculto'); return false; }
+  $('#login').classList.add('oculto');
   return true;
 }
 $('#entrar').onclick = async () => {
@@ -243,7 +256,8 @@ function showTab(t) {
   if (tab === 'evento') fillConfig();
   if (tab === 'calc') fillCalc();
 }
-$('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (b) showTab(b.dataset.t); };
+$('#tabs').onclick = (e) => { const b = e.target.closest('button[data-t]'); if (b) showTab(b.dataset.t); };
+$('#volver').onclick = () => { location.hash = ''; };
 
 async function act(path, body, okMsg) {
   try { const r = await A(path, { method: 'POST', body }); if (okMsg) toast(okMsg); await refresh(); return r; }
@@ -253,8 +267,37 @@ async function act(path, body, okMsg) {
   }
 }
 
+// ---- Lista de torneos (panel general) ----
+const estadoTorneo = { inscripcion: 'Inscripción', jugando: 'En juego', cerrado: 'Terminado' };
+async function refreshHome() {
+  let list;
+  try { list = await A('/api/admin/events'); } catch (e) { if (e.status === 401) login(); return; }
+  $('#listaTorneos').innerHTML = list.length ? list.map((t) => `
+    <div class="jug">
+      <div class="n"><b>${esc(t.name)}</b><span class="muted">${t.date ? new Date(t.date + 'T12:00').toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' }) + ' · ' : ''}${t.players} inscriptos · ${estadoTorneo[t.status] || ''}</span></div>
+      <a class="btn btn-chico" href="#/e/${encodeURIComponent(t.id)}">Abrir</a>
+      <button class="btn-rojo btn-chico" data-borrarev="${esc(t.id)}" data-nombre="${esc(t.name)}">🗑</button>
+    </div>`).join('') : '<p class="muted">Todavía no hay torneos. Creá el primero acá abajo.</p>';
+}
+$('#listaTorneos').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-borrarev]'); if (!b) return;
+  if (prompt(`Se borra "${b.dataset.nombre}" con todos sus inscriptos y resultados. Escribí BORRAR para confirmar.`) !== 'BORRAR') return;
+  try { await A('/api/admin/events/' + encodeURIComponent(b.dataset.borrarev), { method: 'DELETE' }); toast('Torneo borrado'); refreshHome(); } catch (x) { alert(x.message); }
+});
+
+function route() {
+  const inEvent = !!curEid();
+  $('#home').classList.toggle('oculto', inEvent);
+  $('#panel').classList.toggle('oculto', !inEvent);
+  S = null; tab = null; calcFilled = false;
+  if (inEvent) refresh(); else { setTitle(''); document.title = 'Torneos a la mejicana'; refreshHome(); }
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', route);
+
 async function refresh() {
-  try { S = await A('/api/admin/state'); } catch (e) { if (e.status === 401) login(); return; }
+  if (!curEid()) return refreshHome();
+  try { S = await A(EB() + '/state'); } catch (e) { if (e.status === 401) login(); else if (e.status === 404) { alert('Ese torneo no existe.'); location.hash = ''; } return; }
   setServerNow(S.now);
   setTitle(S.event.name);
   if (!tab) showTab(S.event.status === 'inscripcion' ? (S.players.length ? 'jugadores' : 'evento') : 'torneo');
@@ -308,7 +351,7 @@ function renderTorneo() {
     $('#descansan').innerHTML = r.restingNames.length ? `<b>Descansan (${r.restingNames.length}):</b> ${esc(r.restingNames.join(', '))}` : '';
   }
   $('#tabla').innerHTML = S.ranking.map((x) => `<tr${x.active ? '' : ' style="opacity:.5"'}><td>${x.pos}</td><td>${esc(x.name)}</td><td class="n">${x.matches}</td><td class="n">${x.games}</td><td class="n">${x.diff}</td><td class="n"><b>${avg(x.avg)}</b></td></tr>`).join('');
-  $('#exportar').href = '/api/admin/export.csv?key=' + encodeURIComponent(localStorage.getItem('adminKey') || '');
+  $('#exportar').href = EB() + '/export.csv?key=' + encodeURIComponent(localStorage.getItem('adminKey') || '');
 
   const prev = S.rounds.slice(0, -1).reverse();
   $('#historial').innerHTML = prev.length ? '<h2>Rondas anteriores</h2>' + prev.map((x) => `<details><summary>Ronda ${x.n} ${x.matches.every((m) => m.status === 'ok') ? '✔' : '⚠'}</summary>${x.matches.map((m) => matchHtml(x, m)).join('')}<p class="muted">Descansaron: ${esc(x.restingNames.join(', '))}</p></details>`).join('') : '<p class="muted">Todavía no hay rondas anteriores.</p>';
@@ -316,30 +359,30 @@ function renderTorneo() {
 
   $('#cerrar').classList.toggle('oculto', e.status === 'cerrado');
   $('#reabrir').classList.toggle('oculto', e.status !== 'cerrado');
-  $('#linkTv').textContent = $('#linkTv').href = location.origin + '/tv';
-  $('#linkInsc').textContent = $('#linkInsc').href = location.origin + '/inscripcion';
+  $('#linkTv').textContent = $('#linkTv').href = evUrl('tv');
+  $('#linkInsc').textContent = $('#linkInsc').href = evUrl('inscripcion');
   tickTimers();
 }
 
 document.addEventListener('click', (ev) => {
   const s = ev.target.closest('[data-save]'), c = ev.target.closest('[data-clear]');
-  if (s) { const [n, court] = s.dataset.save.split('-'); act('/api/admin/result', { round: +n, court: +court, a: +$('#a' + s.dataset.save).value, b: +$('#b' + s.dataset.save).value }, 'Resultado guardado'); }
-  if (c && confirm('¿Borrar este resultado?')) { const [n, court] = c.dataset.clear.split('-'); act('/api/admin/result', { round: +n, court: +court, clear: true }); }
+  if (s) { const [n, court] = s.dataset.save.split('-'); act(EB() + '/result', { round: +n, court: +court, a: +$('#a' + s.dataset.save).value, b: +$('#b' + s.dataset.save).value }, 'Resultado guardado'); }
+  if (c && confirm('¿Borrar este resultado?')) { const [n, court] = c.dataset.clear.split('-'); act(EB() + '/result', { round: +n, court: +court, clear: true }); }
   const t = ev.target.closest('[data-timer]');
-  if (t) act('/api/admin/timer', { addMinutes: +t.dataset.timer });
+  if (t) act(EB() + '/timer', { addMinutes: +t.dataset.timer });
 });
 
-$('#btnRonda').onclick = () => act('/api/admin/round', {}, 'Ronda armada');
-$('#autoNext').onchange = (e) => act('/api/admin/config', { autoNext: e.target.checked }, e.target.checked ? 'Ronda automática activada' : 'Ronda automática desactivada');
-$('#timerRestart').onclick = () => confirm('¿Reiniciar el timer de esta ronda?') && act('/api/admin/timer', { restart: true });
-$('#deshacer').onclick = () => confirm('¿Deshacer la ronda actual? Se borra la ronda y sus resultados.') && act('/api/admin/round/undo', {}, 'Ronda deshecha');
-$('#cerrar').onclick = () => confirm('¿Cerrar el torneo? En la TV se va a mostrar el podio.') && act('/api/admin/close', {}, 'Torneo cerrado');
-$('#reabrir').onclick = () => act('/api/admin/reopen', {});
+$('#btnRonda').onclick = () => act(EB() + '/round', {}, 'Ronda armada');
+$('#autoNext').onchange = (e) => act(EB() + '/config', { autoNext: e.target.checked }, e.target.checked ? 'Ronda automática activada' : 'Ronda automática desactivada');
+$('#timerRestart').onclick = () => confirm('¿Reiniciar el timer de esta ronda?') && act(EB() + '/timer', { restart: true });
+$('#deshacer').onclick = () => confirm('¿Deshacer la ronda actual? Se borra la ronda y sus resultados.') && act(EB() + '/round/undo', {}, 'Ronda deshecha');
+$('#cerrar').onclick = () => confirm('¿Cerrar el torneo? En la TV se va a mostrar el podio.') && act(EB() + '/close', {}, 'Torneo cerrado');
+$('#reabrir').onclick = () => act(EB() + '/reopen', {});
 $('#copiar').onclick = async () => { await navigator.clipboard.writeText(S.roundText); toast('Copiado: pegalo en WhatsApp'); };
 
 // ---- Jugadores ----
 function renderJugadores() {
-  const url = location.origin + '/inscripcion';
+  const url = evUrl('inscripcion');
   $('#urlInsc').textContent = url;
   const qr = '/api/qr.svg?text=' + encodeURIComponent(url);
   if ($('#qr').getAttribute('src') !== qr) { $('#qr').src = qr; $('#bajarQr').href = qr; }
@@ -361,13 +404,13 @@ function renderJugadores() {
 $('#buscar').oninput = (e) => { busqueda = e.target.value; renderJugadores(); };
 $('#lista').addEventListener('change', (e) => {
   const id = e.target.dataset.pres;
-  if (id) A('/api/admin/players/' + id, { method: 'PUT', body: { present: e.target.checked } }).then(refresh).catch((x) => alert(x.message));
+  if (id) A(EB() + '/players/' + id, { method: 'PUT', body: { present: e.target.checked } }).then(refresh).catch((x) => alert(x.message));
 });
 $('#lista').addEventListener('click', async (e) => {
   const b = e.target.closest('button'); if (!b) return;
   const id = b.dataset.link || b.dataset.edit || b.dataset.baja || b.dataset.act || b.dataset.del;
   const p = S.players.find((x) => x.id === id); if (!p) return;
-  const put = (body, msg) => A('/api/admin/players/' + id, { method: 'PUT', body }).then(() => { msg && toast(msg); refresh(); }).catch((x) => alert(x.message));
+  const put = (body, msg) => A(EB() + '/players/' + id, { method: 'PUT', body }).then(() => { msg && toast(msg); refresh(); }).catch((x) => alert(x.message));
   if (b.dataset.link) {
     const link = location.origin + '/j/' + p.token;
     try { await navigator.clipboard.writeText(`Hola ${p.name.split(' ')[0]}! Este es tu link para el torneo ${S.event.name}: ${link}`); toast('Link copiado'); }
@@ -382,17 +425,17 @@ $('#lista').addEventListener('click', async (e) => {
   }
   if (b.dataset.baja && confirm(`¿Sacar a ${p.name} del torneo? Sus partidos quedan en la tabla y no entra en las próximas rondas.`)) put({ active: false }, 'Jugador fuera del torneo');
   if (b.dataset.act) put({ active: true, present: true }, 'Vuelve a la grilla');
-  if (b.dataset.del && confirm(`¿Borrar a ${p.name}?`)) A('/api/admin/players/' + id, { method: 'DELETE' }).then(refresh).catch((x) => alert(x.message));
+  if (b.dataset.del && confirm(`¿Borrar a ${p.name}?`)) A(EB() + '/players/' + id, { method: 'DELETE' }).then(refresh).catch((x) => alert(x.message));
 });
 $('#agregar').onclick = async () => {
   try {
-    await A('/api/admin/players', { method: 'POST', body: { name: $('#nNombre').value, phone: $('#nCel').value, level: $('#nNivel').value, plays: $('#nJuega').checked, present: $('#nPresente').checked } });
+    await A(EB() + '/players', { method: 'POST', body: { name: $('#nNombre').value, phone: $('#nCel').value, level: $('#nNivel').value, plays: $('#nJuega').checked, present: $('#nPresente').checked } });
     $('#nNombre').value = ''; $('#nCel').value = ''; $('#nNivel').value = '';
     toast('Agregado'); refresh();
   } catch (e) { alert(e.message); }
 };
 $('#copiarInv').onclick = async () => {
-  const url = location.origin + '/inscripcion';
+  const url = evUrl('inscripcion');
   await navigator.clipboard.writeText(`🎾 ¡Torneo de pádel en el ${S.event.name}! Anotate acá: ${url}`);
   toast('Invitación copiada');
 };
@@ -420,7 +463,7 @@ function renderEvento() {
   document.querySelectorAll('.planBox').forEach((el) => (el.innerHTML = html));
 }
 document.addEventListener('click', (ev) => {
-  if (ev.target.closest('[data-usar]')) act('/api/admin/config', { courtsAuto: true }, 'Canchas en automático');
+  if (ev.target.closest('[data-usar]')) act(EB() + '/config', { courtsAuto: true }, 'Canchas en automático');
 });
 function fillConfig() {
   const e = S.event;
@@ -441,21 +484,22 @@ $('#guardar').onclick = () => {
     roundMinutes: +$('#cMin').value, hours: +$('#cHoras').value, closeDate: $('#cCierre').value, date: $('#cFecha').value,
   };
   if ($('#cAuto').checked) body.courtsAuto = true; else body.courts = +$('#cCanchas').value;
-  act('/api/admin/config', body, 'Guardado').then(fillConfig);
+  act(EB() + '/config', body, 'Guardado').then(fillConfig);
 };
 $('#crearEvento').onclick = async () => {
   const name = $('#nvNombre').value.trim();
-  if (name.length < 3) return alert('Poné el nombre del evento.');
-  if (S.players.length && !confirm(`Se va a borrar "${S.event.name}" con sus ${S.players.length} inscriptos y resultados. ¿Seguimos?`)) return;
-  await act('/api/admin/new-event', {
-    name, date: $('#nvFecha').value, hours: +$('#nvHoras').value, courtsAvailable: +$('#nvDisp').value,
-    maxPlayers: +$('#nvMax').value, roundMinutes: +$('#nvMin').value, gamesPerMatch: +$('#nvGames').value,
-  }, 'Evento creado');
-  $('#nvNombre').value = '';
-  fillConfig();
-  showTab('jugadores');
+  if (name.length < 3) return alert('Poné el nombre del torneo.');
+  try {
+    const r = await A('/api/admin/events', { method: 'POST', body: {
+      name, date: $('#nvFecha').value, hours: +$('#nvHoras').value, courtsAvailable: +$('#nvDisp').value,
+      maxPlayers: +$('#nvMax').value, roundMinutes: +$('#nvMin').value, gamesPerMatch: +$('#nvGames').value,
+    } });
+    $('#nvNombre').value = '';
+    toast('Torneo creado');
+    location.hash = '#/e/' + encodeURIComponent(r.id);
+  } catch (e) { alert(e.message); }
 };
-$('#resetRondas').onclick = () => confirm('¿Borrar todas las rondas y resultados? Los inscriptos quedan, sin marcar presentes.') && act('/api/admin/reset', { mode: 'rondas' }, 'Rondas borradas');
+$('#resetRondas').onclick = () => confirm('¿Borrar todas las rondas y resultados? Los inscriptos quedan, sin marcar presentes.') && act(EB() + '/reset', { mode: 'rondas' }, 'Rondas borradas');
 
 // ---- Calculadora ----
 let calcFilled = false;
@@ -485,7 +529,7 @@ $('#calcular').onclick = async () => {
     ${k.rows.map((r) => `<tr class="${r.courts === k.recommended ? 'rec' : ''}"><td>${r.courts}</td><td class="n">${r.playing}</td><td class="n">${r.resting}</td><td class="n">${String(r.perPlayer).replace('.', ',')}</td>${obj ? `<td class="n">${String(r.hoursForTarget).replace('.', ',')} h</td>` : ''}<td>${!r.noDoubleRest ? '⚠ algunos descansan 2 seguidas' : !r.noTriplePlay ? 'algunos juegan 3 seguidas' : r.resting === 0 ? 'nadie descansa' : '✔ descansos parejos'}</td></tr>`).join('')}
     </tbody></table></div>
     <button class="btn-block" id="aplicar">Usar ${rec.courts} canchas y ${k.hours} h en el evento</button>`;
-  $('#aplicar').onclick = () => act('/api/admin/config', { courts: rec.courts, hours: k.hours, roundMinutes: k.minutes }, 'Evento actualizado');
+  $('#aplicar').onclick = () => act(EB() + '/config', { courts: rec.courts, hours: k.hours, roundMinutes: k.minutes }, 'Evento actualizado');
 };
 
 // ---- Prueba ----
@@ -502,11 +546,11 @@ $('#simular').onclick = async () => {
     <details><summary>Ronda por ronda de cada jugador (J = juega, D = descansa)</summary><table><tbody>${s.perPlayer.map((p) => `<tr><td>${esc(p.name)}</td><td class="hist">${p.history}</td><td class="n">${p.played} PJ</td></tr>`).join('')}</tbody></table></details>
     <details><summary>Tabla final simulada</summary><table><thead><tr><th>#</th><th>Jugador</th><th class="n">PJ</th><th class="n">Games</th><th class="n">Prom.</th></tr></thead><tbody>${s.ranking.map((r) => `<tr><td>${r.pos}</td><td>${esc(r.name)}</td><td class="n">${r.matches}</td><td class="n">${r.games}</td><td class="n">${avg(r.avg)}</td></tr>`).join('')}</tbody></table></details>`;
 };
-$('#tAgregar').onclick = () => act('/api/admin/test-players', { n: +$('#tN').value }, 'Jugadores de prueba agregados');
-$('#tBorrar').onclick = () => confirm('¿Borrar los jugadores de prueba?') && act('/api/admin/test-players/delete', {}, 'Borrados');
+$('#tAgregar').onclick = () => act(EB() + '/test-players', { n: +$('#tN').value }, 'Jugadores de prueba agregados');
+$('#tBorrar').onclick = () => confirm('¿Borrar los jugadores de prueba?') && act(EB() + '/test-players/delete', {}, 'Borrados');
 
 let started = false;
-function start() { if (started) return; started = true; live(refresh); }
+function start() { if (started) return; started = true; route(); live(refresh); }
 login().then((ok) => ok && start());
 </script>
 </body>
