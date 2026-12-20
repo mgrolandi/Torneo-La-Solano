@@ -64,9 +64,19 @@ const byId = (id) => state.players.find((p) => p.id === id);
 const nameOf = (id) => byId(id)?.name || '¿?';
 const currentRound = () => state.rounds[state.rounds.length - 1] || null;
 
+// La hora de cierre se carga en hora argentina (el servidor está en otro huso horario)
+function closeTime(s) {
+  if (!s) return null;
+  const iso = /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(s) ? s + ':00-03:00' : s;
+  const t = new Date(iso).getTime();
+  return Number.isFinite(t) ? t : null;
+}
+// Abierta hasta la hora de cierre (si hay) y mientras el torneo no esté terminado:
+// quien se anota tarde entra en la ronda siguiente cuando marca "Estoy acá".
 function registrationOpen() {
-  if (state.event.status !== 'inscripcion') return false;
-  if (state.event.closeDate && Date.now() > new Date(state.event.closeDate).getTime()) return false;
+  if (state.event.status === 'cerrado') return false;
+  const t = closeTime(state.event.closeDate);
+  if (t && Date.now() > t) return false;
   return true;
 }
 
@@ -74,7 +84,7 @@ function publicEvent() {
   const e = state.event;
   return {
     name: e.name, courts: e.courts, gamesPerMatch: e.gamesPerMatch, roundMinutes: e.roundMinutes,
-    status: e.status, closeDate: e.closeDate, date: e.date || '', registrationOpen: registrationOpen(),
+    status: e.status, closeDate: e.closeDate, closeAt: closeTime(e.closeDate), date: e.date || '', registrationOpen: registrationOpen(),
     estimatedRounds: Math.floor(((Number(e.hours) || 0) * 60) / (Number(e.roundMinutes) || 20)),
   };
 }
@@ -318,6 +328,7 @@ app.get('/api/admin/e/:eid/state', withEvent, (req, res) => {
     now: Date.now(),
     event: state.event,
     registrationOpen: registrationOpen(),
+    closeAt: closeTime(state.event.closeDate),
     players: state.players,
     rounds: state.rounds.map((x) => ({ ...x, matches: x.matches.map((m) => ({ ...m, aNames: m.a.map(nameOf), bNames: m.b.map(nameOf) })), restingNames: x.resting.map(nameOf) })),
     roundComplete: M.roundComplete(r),

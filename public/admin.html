@@ -181,6 +181,7 @@
         <div class="muted">Evento actual</div>
         <h1 id="evNombre" style="margin:2px 0 6px"></h1>
         <div class="muted" id="evResumen"></div>
+        <div id="evInsc" style="margin-top:8px"></div>
       </div>
       <div class="card plan"><h2>Cálculo automático</h2><div class="planBox"></div></div>
       <div class="card">
@@ -188,7 +189,7 @@
         <label>Nombre del evento</label><input id="cNombre">
         <div class="grid2">
           <div><label>Fecha del evento</label><input id="cFecha" type="date"></div>
-          <div><label>Cierre de inscripción</label><input id="cCierre" type="datetime-local"></div>
+          <div><label>Cierre de inscripción <span class="muted">(hora argentina, opcional)</span></label><input id="cCierre" type="datetime-local"></div>
           <div><label>Duración (horas)</label><input id="cHoras" type="number" min="0.5" step="0.5" inputmode="decimal"></div>
           <div><label>Canchas disponibles en el club</label><input id="cDisp" type="number" min="1" inputmode="numeric"></div>
           <div><label>Máximo de jugadores</label><input id="cMax" type="number" min="4" inputmode="numeric"></div>
@@ -485,6 +486,10 @@ function renderEvento() {
   const e = S.event, p = S.plan;
   $('#evNombre').textContent = e.name;
   const fecha = e.date ? new Date(e.date + 'T12:00').toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }) + ' · ' : '';
+  const fh = (t) => new Date(t).toLocaleString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' });
+  $('#evInsc').innerHTML = S.registrationOpen
+    ? `<span class="pill verde">Inscripción abierta</span> ${S.closeAt ? '<span class="muted">hasta el ' + fh(S.closeAt) + ' h</span>' : ''}`
+    : `<span class="pill roja">Inscripción cerrada</span> <span class="muted">${e.status === 'cerrado' ? 'el torneo terminó' : 'pasó la hora de cierre (' + fh(S.closeAt) + ' h)'}</span> ${e.status !== 'cerrado' && S.closeAt ? '<button class="btn-chico" id="quitarCierre">Reabrir (quitar cierre)</button>' : ''}`;
   $('#evResumen').textContent = `${fecha}${dec(e.hours)} h · ${e.courtsAvailable} canchas en el club · partidos a ${e.gamesPerMatch} games · rondas de ${e.roundMinutes} min`;
   let html;
   if (p.players < 4) {
@@ -502,6 +507,7 @@ function renderEvento() {
   document.querySelectorAll('.planBox').forEach((el) => (el.innerHTML = html));
 }
 document.addEventListener('click', (ev) => {
+  if (ev.target.id === 'quitarCierre') act(EB() + '/config', { closeDate: '' }, 'Inscripción reabierta').then(() => tab === 'evento' && fillConfig());
   if (ev.target.closest('[data-usar]')) act(EB() + '/config', { courtsAuto: true }, 'Canchas en automático');
 });
 function fillConfig() {
