@@ -47,7 +47,7 @@ function header(subtitle = '') {
   h.innerHTML = `<img src="/logo" alt="La Solano" onerror="this.style.display='none'"><div><div class="t" id="hdrTitle">La Solano</div><div class="s">${esc(subtitle)}</div></div>`;
   document.body.prepend(h);
 }
-function setTitle(t) { const el = $('#hdrTitle'); if (el) el.textContent = t; document.title = t + ' – La Solano'; }
+function setTitle(t) { const el = $('#hdrTitle'); if (el) el.textContent = t; document.title = t + ' – Torneos a la mejicana'; }
 
 function toast(msg) {
   const d = document.createElement('div');

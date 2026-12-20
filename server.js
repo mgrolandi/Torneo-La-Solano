@@ -15,8 +15,8 @@ app.use(express.json({ limit: '200kb' }));
 // ---------- Estado ----------
 function defaultEvent() {
   return {
-    name: 'Cumple de Pancho', courts: 4, maxPlayers: 30, gamesPerMatch: 3, roundMinutes: 20, hours: 3,
-    closeDate: '', autoNext: false, status: 'inscripcion', closedAt: null,
+    name: 'Cumple de Pancho', courts: 4, courtsAvailable: 4, maxPlayers: 30, gamesPerMatch: 3, roundMinutes: 20, hours: 3,
+    closeDate: '', autoNext: false, status: 'inscripcion', closedAt: null, courtsManual: false,
   };
 }
 let state = { version: 1, event: defaultEvent(), players: [], rounds: [] };
@@ -25,6 +25,7 @@ let saveChain = Promise.resolve();
 const clients = new Set();
 
 function commit() {
+  try { autoCourts(); } catch (e) { /* sin datos suficientes */ }
   state.version++;
   const snapshot = JSON.parse(JSON.stringify(state));
   saveChain = saveChain.then(() => store.save(snapshot)).catch((e) => console.error('Error guardando:', e));
@@ -48,7 +49,7 @@ function publicEvent() {
   const e = state.event;
   return {
     name: e.name, courts: e.courts, gamesPerMatch: e.gamesPerMatch, roundMinutes: e.roundMinutes,
-    status: e.status, closeDate: e.closeDate, registrationOpen: registrationOpen(),
+    status: e.status, closeDate: e.closeDate, date: e.date || '', registrationOpen: registrationOpen(),
     estimatedRounds: Math.floor(((Number(e.hours) || 0) * 60) / (Number(e.roundMinutes) || 20)),
   };
 }
@@ -267,8 +268,29 @@ app.get('/api/admin/state', (req, res) => {
     roundComplete: M.roundComplete(r),
     ranking: M.ranking(state),
     roundText: roundText(),
+    plan: plan(),
   });
 });
+
+// Cálculo automático según la gente anotada (o presente, el día del evento)
+function plan() {
+  const e = state.event;
+  const juegan = state.players.filter(M.isActive);
+  const presentes = juegan.filter((p) => p.present).length;
+  const basedOn = presentes >= 4 ? 'presentes' : 'inscriptos';
+  const players = basedOn === 'presentes' ? presentes : juegan.length;
+  const calc = M.calculator({ players, hours: e.hours, minutes: e.roundMinutes, courtsAvailable: e.courtsAvailable || e.courts });
+  const rec = calc.rows.find((r) => r.courts === calc.recommended) || null;
+  return { basedOn, players, rounds: calc.rounds, recommended: calc.recommended, perPlayer: rec ? rec.perPlayer : 0, resting: rec ? rec.resting : 0 };
+}
+
+// Si no se eligieron las canchas a mano, se ajustan solas a lo recomendado
+function autoCourts() {
+  const e = state.event;
+  if (e.courtsManual || e.status === 'cerrado') return;
+  const p = plan();
+  if (p.recommended && p.recommended !== e.courts) e.courts = p.recommended;
+}
 
 const num = (v, min, max, def) => {
   const n = Number(v);
@@ -278,12 +300,15 @@ const num = (v, min, max, def) => {
 app.post('/api/admin/config', (req, res) => {
   const b = req.body || {}, e = state.event;
   if (b.name !== undefined) e.name = cleanText(b.name, 80) || e.name;
-  if (b.courts !== undefined) e.courts = num(b.courts, 1, 30, e.courts);
+  if (b.courtsAvailable !== undefined) e.courtsAvailable = num(b.courtsAvailable, 1, 30, e.courtsAvailable);
+  if (b.courts !== undefined) { e.courts = num(b.courts, 1, 30, e.courts); e.courtsManual = true; }
+  if (b.courtsAuto) e.courtsManual = false;
   if (b.maxPlayers !== undefined) e.maxPlayers = num(b.maxPlayers, 4, 500, e.maxPlayers);
   if (b.gamesPerMatch !== undefined) e.gamesPerMatch = num(b.gamesPerMatch, 1, 9, e.gamesPerMatch);
   if (b.roundMinutes !== undefined) e.roundMinutes = num(b.roundMinutes, 5, 120, e.roundMinutes);
   if (b.hours !== undefined) e.hours = num(b.hours, 0.5, 24, e.hours);
   if (b.closeDate !== undefined) e.closeDate = cleanText(b.closeDate, 30);
+  if (b.date !== undefined) e.date = cleanText(b.date, 30);
   if (b.autoNext !== undefined) e.autoNext = !!b.autoNext;
   commit();
   maybeAutoNext();
@@ -389,6 +414,27 @@ app.post('/api/admin/close', (req, res) => {
 
 app.post('/api/admin/reopen', (req, res) => {
   state.event.status = state.rounds.length ? 'jugando' : 'inscripcion';
+  commit();
+  res.json({ ok: true });
+});
+
+app.post('/api/admin/new-event', (req, res) => {
+  const b = req.body || {};
+  const name = cleanText(b.name, 80);
+  if (name.length < 3) return res.status(400).json({ error: 'Poné el nombre del evento.' });
+  const ev = defaultEvent();
+  ev.name = name;
+  ev.hours = num(b.hours, 0.5, 24, 3);
+  ev.roundMinutes = num(b.roundMinutes, 5, 120, 20);
+  ev.gamesPerMatch = num(b.gamesPerMatch, 1, 9, 3);
+  ev.maxPlayers = num(b.maxPlayers, 4, 500, 30);
+  ev.courtsAvailable = num(b.courtsAvailable, 1, 30, 4);
+  ev.courts = ev.courtsAvailable;
+  ev.closeDate = cleanText(b.closeDate, 30);
+  ev.date = cleanText(b.date, 30);
+  state.event = ev;
+  state.players = [];
+  state.rounds = [];
   commit();
   res.json({ ok: true });
 });

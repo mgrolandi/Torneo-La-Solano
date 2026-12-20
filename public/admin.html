@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Panel – La Solano</title>
+<title>Panel – Torneos a la mejicana</title>
 <link rel="stylesheet" href="/app.css">
 <link rel="icon" href="/logo-azul.png">
 <style>
@@ -48,18 +48,19 @@
 
 <div id="panel" class="oculto">
   <nav class="tabs" id="tabs">
-    <button data-t="torneo" class="on">Torneo</button>
-    <button data-t="jugadores">Jugadores</button>
-    <button data-t="evento">Evento</button>
+    <button data-t="evento">1. Evento</button>
+    <button data-t="jugadores">2. Inscriptos</button>
+    <button data-t="torneo">3. Torneo</button>
     <button data-t="calc">Calculadora</button>
     <button data-t="prueba">Modo prueba</button>
   </nav>
   <main>
     <!-- TORNEO -->
-    <section id="t-torneo">
+    <section id="t-torneo" class="oculto">
       <div class="card">
         <div class="fila"><div><h2 id="estadoTit" style="margin:0"></h2><div class="muted" id="estadoSub"></div></div></div>
       </div>
+      <div class="card plan"><h2>Cálculo automático</h2><div class="planBox"></div></div>
       <div id="bannerRonda"></div>
       <div class="card">
         <button class="btn-block" id="btnRonda">Armar ronda</button>
@@ -96,6 +97,7 @@
 
     <!-- JUGADORES -->
     <section id="t-jugadores" class="oculto">
+      <div class="card plan"><h2>Cálculo automático</h2><div class="planBox"></div></div>
       <div class="card">
         <h2>Invitar por WhatsApp</h2>
         <div class="fila" style="align-items:flex-start">
@@ -129,24 +131,46 @@
     <!-- EVENTO -->
     <section id="t-evento" class="oculto">
       <div class="card">
-        <h2>Configuración del evento</h2>
+        <div class="muted">Evento actual</div>
+        <h1 id="evNombre" style="margin:2px 0 6px"></h1>
+        <div class="muted" id="evResumen"></div>
+      </div>
+      <div class="card plan"><h2>Cálculo automático</h2><div class="planBox"></div></div>
+      <div class="card">
+        <h2>Datos del evento actual</h2>
         <label>Nombre del evento</label><input id="cNombre">
         <div class="grid2">
-          <div><label>Canchas</label><input id="cCanchas" type="number" min="1" inputmode="numeric"></div>
-          <div><label>Máximo de jugadores</label><input id="cMax" type="number" min="4" inputmode="numeric"></div>
-          <div><label>Games por partido</label><input id="cGames" type="number" min="1" max="9" inputmode="numeric"></div>
-          <div><label>Minutos por ronda</label><input id="cMin" type="number" min="5" inputmode="numeric"></div>
-          <div><label>Duración del evento (horas)</label><input id="cHoras" type="number" min="0.5" step="0.5" inputmode="decimal"></div>
+          <div><label>Fecha del evento</label><input id="cFecha" type="date"></div>
           <div><label>Cierre de inscripción</label><input id="cCierre" type="datetime-local"></div>
+          <div><label>Duración (horas)</label><input id="cHoras" type="number" min="0.5" step="0.5" inputmode="decimal"></div>
+          <div><label>Canchas disponibles en el club</label><input id="cDisp" type="number" min="1" inputmode="numeric"></div>
+          <div><label>Máximo de jugadores</label><input id="cMax" type="number" min="4" inputmode="numeric"></div>
+          <div><label>Minutos por ronda</label><input id="cMin" type="number" min="5" inputmode="numeric"></div>
+          <div><label>Games por partido</label><input id="cGames" type="number" min="1" max="9" inputmode="numeric"></div>
+          <div><label>Canchas a usar</label>
+            <label class="sw"><input type="checkbox" id="cAuto"> Automático (según inscriptos)</label>
+            <input id="cCanchas" type="number" min="1" inputmode="numeric" style="margin-top:6px"></div>
         </div>
         <p class="muted" id="cInfo"></p>
         <button class="btn-block" id="guardar">Guardar</button>
       </div>
       <div class="card">
-        <h2>Empezar de nuevo</h2>
-        <p class="muted">Para usar la app en otro evento.</p>
+        <h2>Crear un evento nuevo</h2>
+        <p class="muted">Arranca de cero: se borran los inscriptos, las rondas y los resultados del evento actual. Si querés guardar la tabla, antes tocá “Exportar tabla” en Torneo.</p>
+        <label>Nombre del evento</label><input id="nvNombre" placeholder="Ej.: Torneo de Navidad">
+        <div class="grid2">
+          <div><label>Fecha del evento</label><input id="nvFecha" type="date"></div>
+          <div><label>Duración (horas)</label><input id="nvHoras" type="number" value="3" min="0.5" step="0.5" inputmode="decimal"></div>
+          <div><label>Canchas disponibles en el club</label><input id="nvDisp" type="number" value="4" min="1" inputmode="numeric"></div>
+          <div><label>Máximo de jugadores</label><input id="nvMax" type="number" value="30" min="4" inputmode="numeric"></div>
+          <div><label>Minutos por ronda</label><input id="nvMin" type="number" value="20" min="5" inputmode="numeric"></div>
+          <div><label>Games por partido</label><input id="nvGames" type="number" value="3" min="1" max="9" inputmode="numeric"></div>
+        </div>
+        <button class="btn-dark btn-block" id="crearEvento">Crear evento y abrir inscripción</button>
+      </div>
+      <div class="card">
+        <h2>Volver a jugar el mismo evento</h2>
         <button class="btn-sec btn-block" id="resetRondas">Borrar rondas y resultados (quedan los inscriptos)</button>
-        <button class="btn-rojo btn-block" id="resetTodo">Borrar todo (inscriptos, rondas y resultados)</button>
       </div>
     </section>
 
@@ -193,8 +217,8 @@
 </div>
 <script src="/app.js"></script>
 <script>
-header('Panel de administración');
-let S = null, tab = 'torneo', busqueda = '';
+header('Torneos a la mejicana · Panel');
+let S = null, tab = null, busqueda = '';
 
 const A = (path, opts = {}) => api(path, { ...opts, admin: true });
 
@@ -211,14 +235,15 @@ $('#entrar').onclick = async () => {
 };
 $('#clave').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#entrar').click(); });
 
-$('#tabs').onclick = (e) => {
-  const b = e.target.closest('button'); if (!b) return;
-  tab = b.dataset.t;
+function showTab(t) {
+  tab = t;
+  const b = $('#tabs').querySelector(`[data-t="${t}"]`);
   $('#tabs').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
   document.querySelectorAll('main > section').forEach((s) => s.classList.toggle('oculto', s.id !== 't-' + tab));
   if (tab === 'evento') fillConfig();
   if (tab === 'calc') fillCalc();
-};
+}
+$('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (b) showTab(b.dataset.t); };
 
 async function act(path, body, okMsg) {
   try { const r = await A(path, { method: 'POST', body }); if (okMsg) toast(okMsg); await refresh(); return r; }
@@ -232,8 +257,10 @@ async function refresh() {
   try { S = await A('/api/admin/state'); } catch (e) { if (e.status === 401) login(); return; }
   setServerNow(S.now);
   setTitle(S.event.name);
+  if (!tab) showTab(S.event.status === 'inscripcion' ? (S.players.length ? 'jugadores' : 'evento') : 'torneo');
   renderTorneo();
   renderJugadores();
+  renderEvento();
 }
 
 const nm = (id) => (S.players.find((p) => p.id === id) || {}).name || '¿?';
@@ -371,10 +398,31 @@ $('#copiarInv').onclick = async () => {
 };
 
 // ---- Evento ----
+const dec = (x) => String(x).replace('.', ',');
+function renderEvento() {
+  const e = S.event, p = S.plan;
+  $('#evNombre').textContent = e.name;
+  const fecha = e.date ? new Date(e.date + 'T12:00').toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }) + ' · ' : '';
+  $('#evResumen').textContent = `${fecha}${dec(e.hours)} h · ${e.courtsAvailable} canchas en el club · partidos a ${e.gamesPerMatch} games · rondas de ${e.roundMinutes} min`;
+  let html;
+  if (p.players < 4) {
+    html = `<p>Hay <b>${p.players}</b> ${p.basedOn} que juegan. Con al menos 4 la app calcula cuántas canchas usar.</p>`;
+  } else {
+    html = `<p>Con <b>${p.players} ${p.basedOn}</b> y <b>${dec(e.hours)} h</b> entran <b>${p.rounds} rondas</b>.</p>
+      <div class="banner verde" style="margin:8px 0">Conviene usar ${p.recommended} cancha${p.recommended > 1 ? 's' : ''} → cada uno juega unos ${dec(p.perPlayer)} partidos</div>
+      <p class="muted">Por ronda juegan ${p.recommended * 4} y descansan ${p.resting}. ${e.courtsManual ? (e.courts !== p.recommended ? `<b>Ahora están fijadas a mano ${e.courts} canchas.</b>` : 'Canchas fijadas a mano.') : 'Las canchas se ajustan solas a medida que se anota gente.'}</p>
+      ${e.courtsManual && e.courts !== p.recommended ? `<button class="btn-chico" data-usar="${p.recommended}">Usar ${p.recommended} canchas (automático)</button>` : ''}`;
+  }
+  document.querySelectorAll('.planBox').forEach((el) => (el.innerHTML = html));
+}
+document.addEventListener('click', (ev) => {
+  if (ev.target.closest('[data-usar]')) act('/api/admin/config', { courtsAuto: true }, 'Canchas en automático');
+});
 function fillConfig() {
   const e = S.event;
-  $('#cNombre').value = e.name; $('#cCanchas').value = e.courts; $('#cMax').value = e.maxPlayers;
+  $('#cNombre').value = e.name; $('#cCanchas').value = e.courts; $('#cMax').value = e.maxPlayers; $('#cDisp').value = e.courtsAvailable || e.courts;
   $('#cGames').value = e.gamesPerMatch; $('#cMin').value = e.roundMinutes; $('#cHoras').value = e.hours; $('#cCierre').value = e.closeDate || '';
+  $('#cFecha').value = e.date || ''; $('#cAuto').checked = !e.courtsManual; $('#cCanchas').disabled = !e.courtsManual;
   configInfo();
 }
 function configInfo() {
@@ -382,12 +430,28 @@ function configInfo() {
   $('#cInfo').textContent = `Entran unas ${rondas} rondas de ${$('#cMin').value} minutos.`;
 }
 ['#cHoras', '#cMin'].forEach((s) => $(s).addEventListener('input', configInfo));
-$('#guardar').onclick = () => act('/api/admin/config', {
-  name: $('#cNombre').value, courts: +$('#cCanchas').value, maxPlayers: +$('#cMax').value, gamesPerMatch: +$('#cGames').value,
-  roundMinutes: +$('#cMin').value, hours: +$('#cHoras').value, closeDate: $('#cCierre').value,
-}, 'Configuración guardada');
+$('#cAuto').onchange = (e) => { $('#cCanchas').disabled = e.target.checked; };
+$('#guardar').onclick = () => {
+  const body = {
+    name: $('#cNombre').value, maxPlayers: +$('#cMax').value, gamesPerMatch: +$('#cGames').value, courtsAvailable: +$('#cDisp').value,
+    roundMinutes: +$('#cMin').value, hours: +$('#cHoras').value, closeDate: $('#cCierre').value, date: $('#cFecha').value,
+  };
+  if ($('#cAuto').checked) body.courtsAuto = true; else body.courts = +$('#cCanchas').value;
+  act('/api/admin/config', body, 'Guardado').then(fillConfig);
+};
+$('#crearEvento').onclick = async () => {
+  const name = $('#nvNombre').value.trim();
+  if (name.length < 3) return alert('Poné el nombre del evento.');
+  if (S.players.length && !confirm(`Se va a borrar "${S.event.name}" con sus ${S.players.length} inscriptos y resultados. ¿Seguimos?`)) return;
+  await act('/api/admin/new-event', {
+    name, date: $('#nvFecha').value, hours: +$('#nvHoras').value, courtsAvailable: +$('#nvDisp').value,
+    maxPlayers: +$('#nvMax').value, roundMinutes: +$('#nvMin').value, gamesPerMatch: +$('#nvGames').value,
+  }, 'Evento creado');
+  $('#nvNombre').value = '';
+  fillConfig();
+  showTab('jugadores');
+};
 $('#resetRondas').onclick = () => confirm('¿Borrar todas las rondas y resultados? Los inscriptos quedan, sin marcar presentes.') && act('/api/admin/reset', { mode: 'rondas' }, 'Rondas borradas');
-$('#resetTodo').onclick = () => prompt('Esto borra TODO. Escribí BORRAR para confirmar.') === 'BORRAR' && act('/api/admin/reset', { mode: 'todo' }, 'Todo borrado');
 
 // ---- Calculadora ----
 let calcFilled = false;
