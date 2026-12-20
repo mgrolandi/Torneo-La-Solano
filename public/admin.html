@@ -134,6 +134,7 @@
       <div class="card plan"><h2>Cálculo automático</h2><div class="planBox"></div></div>
       <div class="card invite" style="border:3px solid var(--acento)">
         <h2>📲 Link para que se anoten</h2>
+        <div class="invEstado" style="margin-bottom:10px"></div>
         <div class="fila" style="align-items:flex-start">
           <img class="qr invQr" alt="QR de inscripción" style="flex:0 0 160px;width:160px;height:160px">
           <div>
@@ -167,6 +168,7 @@
     <section id="t-evento" class="oculto">
       <div class="card invite" style="border:3px solid var(--acento)">
         <h2>📲 Link para que se anoten</h2>
+        <div class="invEstado" style="margin-bottom:10px"></div>
         <div class="fila" style="align-items:flex-start">
           <img class="qr invQr" alt="QR de inscripción" style="flex:0 0 160px;width:160px;height:160px">
           <div>
@@ -189,7 +191,7 @@
         <label>Nombre del evento</label><input id="cNombre">
         <div class="grid2">
           <div><label>Fecha del evento</label><input id="cFecha" type="date"></div>
-          <div><label>Cierre de inscripción <span class="muted">(hora argentina, opcional)</span></label><input id="cCierre" type="datetime-local"></div>
+          <div><label>Inscripción hasta <span class="muted">(texto que ve la gente)</span></label><input id="cCierre" placeholder="Ej.: el viernes a las 20 h" maxlength="60"></div>
           <div><label>Duración (horas)</label><input id="cHoras" type="number" min="0.5" step="0.5" inputmode="decimal"></div>
           <div><label>Canchas disponibles en el club</label><input id="cDisp" type="number" min="1" inputmode="numeric"></div>
           <div><label>Máximo de jugadores</label><input id="cMax" type="number" min="4" inputmode="numeric"></div>
@@ -329,6 +331,7 @@ async function refresh() {
   renderTorneo();
   renderJugadores();
   renderEvento();
+  renderInvite();
 }
 
 const nm = (id) => (S.players.find((p) => p.id === id) || {}).name || '¿?';
@@ -465,13 +468,14 @@ $('#agregar').onclick = async () => {
     toast('Agregado'); refresh();
   } catch (e) { alert(e.message); }
 };
-const invText = () => `🎾 ¡Torneo de pádel: ${S.event.name}! Anotate acá: ${evUrl('inscripcion')}`;
+const invText = () => `🎾 ¡Torneo de pádel: ${S.event.name}! Anotate acá: ${evUrl('inscripcion')}${S.event.closeDate ? ' (inscripción hasta ' + S.event.closeDate + ')' : ''}`;
 function renderInvite() {
   const url = evUrl('inscripcion'), qr = '/api/qr.svg?text=' + encodeURIComponent(url);
   document.querySelectorAll('.invite').forEach((c) => {
     c.querySelector('.invUrl').textContent = url;
     if (c.querySelector('.invQr').getAttribute('src') !== qr) { c.querySelector('.invQr').src = qr; c.querySelector('.invQrBajar').href = qr; }
     c.querySelector('.invWa').href = 'https://wa.me/?text=' + encodeURIComponent(invText());
+    c.querySelector('.invEstado').innerHTML = $('#evInsc').innerHTML;
   });
 }
 document.addEventListener('click', async (e) => {
@@ -486,10 +490,9 @@ function renderEvento() {
   const e = S.event, p = S.plan;
   $('#evNombre').textContent = e.name;
   const fecha = e.date ? new Date(e.date + 'T12:00').toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }) + ' · ' : '';
-  const fh = (t) => new Date(t).toLocaleString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' });
   $('#evInsc').innerHTML = S.registrationOpen
-    ? `<span class="pill verde">Inscripción abierta</span> ${S.closeAt ? '<span class="muted">hasta el ' + fh(S.closeAt) + ' h</span>' : ''}`
-    : `<span class="pill roja">Inscripción cerrada</span> <span class="muted">${e.status === 'cerrado' ? 'el torneo terminó' : 'pasó la hora de cierre (' + fh(S.closeAt) + ' h)'}</span> ${e.status !== 'cerrado' && S.closeAt ? '<button class="btn-chico" id="quitarCierre">Reabrir (quitar cierre)</button>' : ''}`;
+    ? `<span class="pill verde">Inscripción abierta</span> ${e.closeDate ? '<span class="muted">(hasta ' + esc(e.closeDate) + ')</span>' : ''} <button class="btn-rojo btn-chico" data-insc="cerrar">Cerrar inscripción</button>`
+    : `<span class="pill roja">Inscripción cerrada</span> ${e.status === 'cerrado' ? '<span class="muted">el torneo terminó</span>' : '<button class="btn-chico" data-insc="abrir">Abrir inscripción</button>'}`;
   $('#evResumen').textContent = `${fecha}${dec(e.hours)} h · ${e.courtsAvailable} canchas en el club · partidos a ${e.gamesPerMatch} games · rondas de ${e.roundMinutes} min`;
   let html;
   if (p.players < 4) {
@@ -507,7 +510,12 @@ function renderEvento() {
   document.querySelectorAll('.planBox').forEach((el) => (el.innerHTML = html));
 }
 document.addEventListener('click', (ev) => {
-  if (ev.target.id === 'quitarCierre') act(EB() + '/config', { closeDate: '' }, 'Inscripción reabierta').then(() => tab === 'evento' && fillConfig());
+  const ins = ev.target.closest('[data-insc]');
+  if (ins) {
+    const cerrar = ins.dataset.insc === 'cerrar';
+    if (!cerrar || confirm('¿Cerrar la inscripción? Nadie más se va a poder anotar con el link (vos podés seguir agregando gente a mano).'))
+      act(EB() + '/config', { registrationClosed: cerrar }, cerrar ? 'Inscripción cerrada' : 'Inscripción abierta');
+  }
   if (ev.target.closest('[data-usar]')) act(EB() + '/config', { courtsAuto: true }, 'Canchas en automático');
 });
 function fillConfig() {

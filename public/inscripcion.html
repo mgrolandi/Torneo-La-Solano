@@ -71,8 +71,8 @@ async function init() {
   const info = await api(`/api/e/${EID}/public`);
   setTitle(info.event.name);
   $('#titulo').textContent = 'Inscripción – ' + info.event.name;
-  if (info.event.closeAt) {
-    $('#cierre').textContent = 'La inscripción cierra el ' + new Date(info.event.closeAt).toLocaleString('es-AR', { dateStyle: 'full', timeStyle: 'short', timeZone: 'America/Argentina/Buenos_Aires' }) + ' h.';
+  if (info.event.closeDate) {
+    $('#cierre').textContent = 'Inscripción hasta ' + info.event.closeDate + '.';
   }
   const token = localStorage.getItem('tok_' + EID);
   if (token && !location.hash.includes('otra')) {

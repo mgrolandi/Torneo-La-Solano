@@ -16,7 +16,7 @@ app.use(express.json({ limit: '200kb' }));
 function defaultEvent() {
   return {
     name: 'Cumple de Pancho', courts: 4, courtsAvailable: 4, maxPlayers: 30, gamesPerMatch: 3, roundMinutes: 20, hours: 3,
-    closeDate: '', autoNext: false, status: 'inscripcion', closedAt: null, courtsManual: false,
+    closeDate: '', registrationClosed: false, autoNext: false, status: 'inscripcion', closedAt: null, courtsManual: false,
   };
 }
 // Se guardan varios torneos. `state` apunta al torneo con el que se está trabajando en cada pedido.
@@ -64,27 +64,18 @@ const byId = (id) => state.players.find((p) => p.id === id);
 const nameOf = (id) => byId(id)?.name || '¿?';
 const currentRound = () => state.rounds[state.rounds.length - 1] || null;
 
-// La hora de cierre se carga en hora argentina (el servidor está en otro huso horario)
-function closeTime(s) {
-  if (!s) return null;
-  const iso = /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(s) ? s + ':00-03:00' : s;
-  const t = new Date(iso).getTime();
-  return Number.isFinite(t) ? t : null;
-}
-// Abierta hasta la hora de cierre (si hay) y mientras el torneo no esté terminado:
-// quien se anota tarde entra en la ronda siguiente cuando marca "Estoy acá".
+// La inscripción la abre y la cierra la organizadora a mano.
+// "Inscripción hasta" es solo un texto informativo que ve la gente.
+// Quien se anota con el torneo en juego entra en la ronda siguiente cuando marca "Estoy acá".
 function registrationOpen() {
-  if (state.event.status === 'cerrado') return false;
-  const t = closeTime(state.event.closeDate);
-  if (t && Date.now() > t) return false;
-  return true;
+  return state.event.status !== 'cerrado' && !state.event.registrationClosed;
 }
 
 function publicEvent() {
   const e = state.event;
   return {
     name: e.name, courts: e.courts, gamesPerMatch: e.gamesPerMatch, roundMinutes: e.roundMinutes,
-    status: e.status, closeDate: e.closeDate, closeAt: closeTime(e.closeDate), date: e.date || '', registrationOpen: registrationOpen(),
+    status: e.status, closeDate: e.closeDate, date: e.date || '', registrationOpen: registrationOpen(),
     estimatedRounds: Math.floor(((Number(e.hours) || 0) * 60) / (Number(e.roundMinutes) || 20)),
   };
 }
@@ -328,7 +319,6 @@ app.get('/api/admin/e/:eid/state', withEvent, (req, res) => {
     now: Date.now(),
     event: state.event,
     registrationOpen: registrationOpen(),
-    closeAt: closeTime(state.event.closeDate),
     players: state.players,
     rounds: state.rounds.map((x) => ({ ...x, matches: x.matches.map((m) => ({ ...m, aNames: m.a.map(nameOf), bNames: m.b.map(nameOf) })), restingNames: x.resting.map(nameOf) })),
     roundComplete: M.roundComplete(r),
@@ -380,7 +370,8 @@ app.post('/api/admin/e/:eid/config', withEvent, (req, res) => {
   if (b.gamesPerMatch !== undefined) e.gamesPerMatch = num(b.gamesPerMatch, 1, 9, e.gamesPerMatch);
   if (b.roundMinutes !== undefined) e.roundMinutes = num(b.roundMinutes, 5, 120, e.roundMinutes);
   if (b.hours !== undefined) e.hours = num(b.hours, 0.5, 24, e.hours);
-  if (b.closeDate !== undefined) e.closeDate = cleanText(b.closeDate, 30);
+  if (b.closeDate !== undefined) e.closeDate = cleanText(b.closeDate, 60);
+  if (b.registrationClosed !== undefined) e.registrationClosed = !!b.registrationClosed;
   if (b.date !== undefined) e.date = cleanText(b.date, 30);
   if (b.autoNext !== undefined) e.autoNext = !!b.autoNext;
   commit();
@@ -510,7 +501,7 @@ app.post('/api/admin/events', (req, res) => {
   ev.maxPlayers = num(b.maxPlayers, 4, 500, 30);
   ev.courtsAvailable = num(b.courtsAvailable, 1, 30, 4);
   ev.courts = ev.courtsAvailable;
-  ev.closeDate = cleanText(b.closeDate, 30);
+  ev.closeDate = cleanText(b.closeDate, 60);
   ev.date = cleanText(b.date, 30);
   commit();
   res.json({ ok: true, id: state.id });
@@ -609,7 +600,10 @@ app.use(express.static(pub, { index: false }));
   const saved = await store.load();
   if (saved && Array.isArray(saved.events)) {
     db = saved;
-    for (const e of db.events) e.event = { ...defaultEvent(), ...e.event };
+    for (const e of db.events) {
+      e.event = { ...defaultEvent(), ...e.event };
+      if (/^\d{4}-\d\d-\d\dT/.test(e.event.closeDate)) e.event.closeDate = '';
+    }
   } else if (saved && saved.event) {
     // Datos de la versión anterior (un solo torneo): pasan a ser el primer torneo de la lista
     const ev = { ...defaultEvent(), ...saved.event };
