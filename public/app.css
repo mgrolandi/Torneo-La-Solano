@@ -16,7 +16,7 @@ body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; ba
 header.top { background: var(--primario); color: #fff; padding: 10px 16px; display: flex; align-items: center; gap: 12px; }
 header.top img { height: 56px; width: auto; }
 header.top .t { font-weight: 800; font-size: 20px; }
-header.top .s { font-size: 14px; opacity: .85; }
+header.top .s { font-size: 16px; opacity: .9; font-weight: 600; }
 main { max-width: 640px; margin: 0 auto; padding: 16px; }
 .card { background: var(--tarjeta); border-radius: var(--radio); padding: 18px; margin-bottom: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
 h1 { font-size: 26px; margin: 0 0 10px; }

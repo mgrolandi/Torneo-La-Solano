@@ -41,13 +41,20 @@ function tickTimers() {
 }
 setInterval(tickTimers, 500);
 
-function header(subtitle = '') {
+// Encabezado: arriba el nombre de la app, abajo el evento (y un agregado opcional, ej. "Panel")
+let hdrExtra = '';
+function header(extra = '') {
+  hdrExtra = extra;
   const h = document.createElement('header');
   h.className = 'top';
-  h.innerHTML = `<img src="/logo" alt="La Solano" onerror="this.style.display='none'"><div><div class="t" id="hdrTitle">La Solano</div><div class="s">${esc(subtitle)}</div></div>`;
+  h.innerHTML = `<img src="/logo" alt="La Solano" onerror="this.style.display='none'"><div><div class="t">Torneos a la mejicana</div><div class="s" id="hdrEvento">${esc(extra)}</div></div>`;
   document.body.prepend(h);
 }
-function setTitle(t) { const el = $('#hdrTitle'); if (el) el.textContent = t; document.title = t + ' – Torneos a la mejicana'; }
+function setTitle(t) {
+  const el = $('#hdrEvento');
+  if (el) el.textContent = hdrExtra ? `${t} · ${hdrExtra}` : t;
+  document.title = t + ' – Torneos a la mejicana';
+}
 
 function toast(msg) {
   const d = document.createElement('div');

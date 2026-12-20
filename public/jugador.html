@@ -63,7 +63,7 @@
 </main>
 <script src="/app.js"></script>
 <script>
-header('Torneos a la mejicana');
+header();
 const token = location.pathname.split('/').pop();
 localStorage.setItem('miToken', token);
 if (new URLSearchParams(location.search).has('nuevo')) {
