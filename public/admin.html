@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel – La Solano</title>
+<link rel="stylesheet" href="/app.css">
+<link rel="icon" href="/logo">
+<style>
+  main { max-width: 900px; }
+  nav.tabs { display: flex; gap: 6px; overflow-x: auto; padding: 10px 16px; background: #fff; position: sticky; top: 0; z-index: 5; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+  nav.tabs button { background: #e5eae7; color: var(--texto); font-size: 16px; padding: 10px 14px; white-space: nowrap; }
+  nav.tabs button.on { background: var(--primario); color: #fff; }
+  .match { border: 2px solid #e6e9eb; border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+  .match.ok { border-color: #b6e2c6; }
+  .match.pendiente { border-color: #f5d77e; }
+  .match.conflicto { border-color: var(--rojo); background: #fff3f1; }
+  .match .eq { font-weight: 700; }
+  .match select { width: auto; padding: 8px; font-size: 18px; }
+  .banner { padding: 14px; border-radius: 12px; font-weight: 800; font-size: 20px; text-align: center; margin-bottom: 12px; }
+  .banner.verde { background: #d7f0e0; color: #1e6b3d; }
+  .banner.amarilla { background: #fdf0cc; color: #7a5a00; }
+  .jug { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid #e6e9eb; flex-wrap: wrap; }
+  .jug .n { flex: 1 1 180px; }
+  .jug .n b { display: block; }
+  .jug.baja .n { opacity: .5; text-decoration: line-through; }
+  .sw { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 15px; margin: 0; }
+  .sw input { width: 24px; height: 24px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+  @media (max-width: 560px) { .grid2 { grid-template-columns: 1fr; } }
+  .rec td { background: #d7f0e0; font-weight: 800; }
+  .qr { width: 180px; height: 180px; }
+  pre { white-space: pre-wrap; background: #f3f5f2; padding: 10px; border-radius: 10px; font-size: 15px; }
+  details summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
+  .hist { font-family: ui-monospace, monospace; letter-spacing: 1px; }
+</style>
+</head>
+<body>
+<div id="login" class="oculto">
+  <main><div class="card">
+    <h1>Panel de administración</h1>
+    <label for="clave">Clave</label>
+    <input id="clave" type="password" autocomplete="current-password">
+    <button class="btn-block" id="entrar">Entrar</button>
+    <div class="err" id="loginErr"></div>
+  </div></main>
+</div>
+
+<div id="panel" class="oculto">
+  <nav class="tabs" id="tabs">
+    <button data-t="torneo" class="on">Torneo</button>
+    <button data-t="jugadores">Jugadores</button>
+    <button data-t="evento">Evento</button>
+    <button data-t="calc">Calculadora</button>
+    <button data-t="prueba">Modo prueba</button>
+  </nav>
+  <main>
+    <!-- TORNEO -->
+    <section id="t-torneo">
+      <div class="card">
+        <div class="fila"><div><h2 id="estadoTit" style="margin:0"></h2><div class="muted" id="estadoSub"></div></div></div>
+      </div>
+      <div id="bannerRonda"></div>
+      <div class="card">
+        <button class="btn-block" id="btnRonda">Armar ronda</button>
+        <label class="sw" style="margin-top:12px"><input type="checkbox" id="autoNext"> Armar la siguiente ronda automáticamente cuando se completen los resultados</label>
+      </div>
+      <div class="card oculto" id="rondaActual">
+        <div class="fila"><h2 id="rondaTit" style="margin:0"></h2><div class="timer grande" id="rondaTimer" style="text-align:right"></div></div>
+        <div class="fila" style="margin:10px 0">
+          <button class="btn-sec btn-chico" data-timer="5">+5 min</button>
+          <button class="btn-sec btn-chico" data-timer="-5">−5 min</button>
+          <button class="btn-sec btn-chico" id="timerRestart">Reiniciar timer</button>
+          <button class="btn-dark btn-chico" id="copiar">📋 Copiar para WhatsApp</button>
+        </div>
+        <div id="partidos"></div>
+        <p class="muted" id="descansan"></p>
+        <button class="btn-sec btn-chico" id="deshacer">Deshacer esta ronda</button>
+      </div>
+      <div class="card">
+        <div class="fila"><h2 style="margin:0">Tabla</h2>
+          <a class="btn btn-sec btn-chico" id="exportar" href="#">⬇ Exportar tabla (Excel)</a></div>
+        <table><thead><tr><th>#</th><th>Jugador</th><th class="n">PJ</th><th class="n">Games</th><th class="n">Dif.</th><th class="n">Prom.</th></tr></thead><tbody id="tabla"></tbody></table>
+      </div>
+      <div class="card" id="historial"></div>
+      <div class="card">
+        <button class="btn-dark btn-block" id="cerrar">🏆 Cerrar torneo y mostrar podio</button>
+        <button class="btn-sec btn-block oculto" id="reabrir">Reabrir torneo</button>
+      </div>
+      <div class="card">
+        <h2>Links</h2>
+        <p>Pantalla de TV: <a id="linkTv" target="_blank"></a></p>
+        <p>Inscripción: <a id="linkInsc" target="_blank"></a></p>
+      </div>
+    </section>
+
+    <!-- JUGADORES -->
+    <section id="t-jugadores" class="oculto">
+      <div class="card">
+        <h2>Invitar por WhatsApp</h2>
+        <div class="fila" style="align-items:flex-start">
+          <img class="qr" id="qr" alt="QR de inscripción" style="flex:0 0 180px">
+          <div>
+            <p>Link de inscripción:<br><b id="urlInsc"></b></p>
+            <button class="btn-chico" id="copiarInv">📋 Copiar invitación</button>
+            <a class="btn btn-sec btn-chico" id="bajarQr" download="qr-inscripcion.svg">⬇ Bajar QR</a>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Agregar jugador</h2>
+        <div class="grid2">
+          <div><label>Nombre y apellido</label><input id="nNombre"></div>
+          <div><label>Celular</label><input id="nCel" type="tel"></div>
+          <div><label>Nivel</label><select id="nNivel"><option value="">—</option><option>principiante</option><option>intermedio</option><option>avanzado</option></select></div>
+          <div><label>&nbsp;</label>
+            <label class="sw"><input type="checkbox" id="nJuega" checked> Juega al pádel</label>
+            <label class="sw"><input type="checkbox" id="nPresente"> Ya está presente</label></div>
+        </div>
+        <button class="btn-block" id="agregar">Agregar</button>
+      </div>
+      <div class="card">
+        <div class="fila"><h2 style="margin:0" id="jugTit">Inscriptos</h2><input id="buscar" placeholder="Buscar…" style="max-width:220px"></div>
+        <p class="muted">“Presente” = entra en la grilla. “Sacar” = se fue del torneo (sus partidos quedan en la tabla).</p>
+        <div id="lista"></div>
+      </div>
+    </section>
+
+    <!-- EVENTO -->
+    <section id="t-evento" class="oculto">
+      <div class="card">
+        <h2>Configuración del evento</h2>
+        <label>Nombre del evento</label><input id="cNombre">
+        <div class="grid2">
+          <div><label>Canchas</label><input id="cCanchas" type="number" min="1" inputmode="numeric"></div>
+          <div><label>Máximo de jugadores</label><input id="cMax" type="number" min="4" inputmode="numeric"></div>
+          <div><label>Games por partido</label><input id="cGames" type="number" min="1" max="9" inputmode="numeric"></div>
+          <div><label>Minutos por ronda</label><input id="cMin" type="number" min="5" inputmode="numeric"></div>
+          <div><label>Duración del evento (horas)</label><input id="cHoras" type="number" min="0.5" step="0.5" inputmode="decimal"></div>
+          <div><label>Cierre de inscripción</label><input id="cCierre" type="datetime-local"></div>
+        </div>
+        <p class="muted" id="cInfo"></p>
+        <button class="btn-block" id="guardar">Guardar</button>
+      </div>
+      <div class="card">
+        <h2>Empezar de nuevo</h2>
+        <p class="muted">Para usar la app en otro evento.</p>
+        <button class="btn-sec btn-block" id="resetRondas">Borrar rondas y resultados (quedan los inscriptos)</button>
+        <button class="btn-rojo btn-block" id="resetTodo">Borrar todo (inscriptos, rondas y resultados)</button>
+      </div>
+    </section>
+
+    <!-- CALCULADORA -->
+    <section id="t-calc" class="oculto">
+      <div class="card">
+        <h2>Calculadora: ¿cuántas canchas?</h2>
+        <p class="muted">Según cuántas personas juegan y cuántas horas hay, te dice cuántas canchas conviene usar y cuántos partidos juega cada uno.</p>
+        <div class="grid2">
+          <div><label>Personas que juegan</label><input id="kJug" type="number" min="4" inputmode="numeric"></div>
+          <div><label>Horas disponibles</label><input id="kHoras" type="number" min="0.5" step="0.5" inputmode="decimal"></div>
+          <div><label>Minutos por ronda</label><input id="kMin" type="number" min="5" inputmode="numeric"></div>
+          <div><label>Canchas disponibles en el club</label><input id="kCanchas" type="number" min="1" inputmode="numeric"></div>
+          <div><label>Partidos que querés que juegue cada uno <span class="muted">(opcional)</span></label><input id="kObj" type="number" min="0" inputmode="numeric"></div>
+          <div><label>&nbsp;</label><button class="btn-sec btn-block" id="kUsarPres" style="margin:0">Usar inscriptos / presentes</button></div>
+        </div>
+        <button class="btn-block" id="calcular">Calcular</button>
+      </div>
+      <div class="card oculto" id="kRes"></div>
+    </section>
+
+    <!-- PRUEBA -->
+    <section id="t-prueba" class="oculto">
+      <div class="card">
+        <h2>Simular un torneo completo</h2>
+        <p class="muted">Corre un torneo entero con jugadores ficticios y resultados al azar. <b>No toca los datos reales.</b></p>
+        <div class="grid2">
+          <div><label>Jugadores</label><input id="sJug" type="number" value="30"></div>
+          <div><label>Canchas</label><input id="sCan" type="number" value="4"></div>
+          <div><label>Rondas</label><input id="sRon" type="number" value="9"></div>
+          <div><label>Games por partido</label><input id="sGam" type="number" value="3"></div>
+        </div>
+        <button class="btn-block" id="simular">Simular</button>
+      </div>
+      <div class="card oculto" id="sRes"></div>
+      <div class="card">
+        <h2>Probar con celulares</h2>
+        <p class="muted">Agrega jugadores ficticios (ya presentes) al evento real para probar el panel, la TV y los links. Después borralos.</p>
+        <div class="fila"><input id="tN" type="number" value="8" style="max-width:110px"><button id="tAgregar">Agregar jugadores de prueba</button></div>
+        <button class="btn-sec btn-block" id="tBorrar">Borrar jugadores de prueba</button>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="/app.js"></script>
+<script>
+header('Panel de administración');
+let S = null, tab = 'torneo', busqueda = '';
+
+const A = (path, opts = {}) => api(path, { ...opts, admin: true });
+
+async function login() {
+  try { await A('/api/admin/login', { method: 'POST' }); }
+  catch (e) { $('#login').classList.remove('oculto'); $('#panel').classList.add('oculto'); return false; }
+  $('#login').classList.add('oculto'); $('#panel').classList.remove('oculto');
+  return true;
+}
+$('#entrar').onclick = async () => {
+  localStorage.setItem('adminKey', $('#clave').value);
+  if (!(await login())) $('#loginErr').textContent = 'Clave incorrecta.';
+  else start();
+};
+$('#clave').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#entrar').click(); });
+
+$('#tabs').onclick = (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  tab = b.dataset.t;
+  $('#tabs').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+  document.querySelectorAll('main > section').forEach((s) => s.classList.toggle('oculto', s.id !== 't-' + tab));
+  if (tab === 'evento') fillConfig();
+  if (tab === 'calc') fillCalc();
+};
+
+async function act(path, body, okMsg) {
+  try { const r = await A(path, { method: 'POST', body }); if (okMsg) toast(okMsg); await refresh(); return r; }
+  catch (e) {
+    if (e.data && e.data.needForce && confirm(e.message + '\n\n¿Querés hacerlo igual?')) return act(path, { ...body, force: true }, okMsg);
+    if (!(e.data && e.data.needForce)) alert(e.message);
+  }
+}
+
+async function refresh() {
+  try { S = await A('/api/admin/state'); } catch (e) { if (e.status === 401) login(); return; }
+  setServerNow(S.now);
+  setTitle(S.event.name);
+  renderTorneo();
+  renderJugadores();
+}
+
+const nm = (id) => (S.players.find((p) => p.id === id) || {}).name || '¿?';
+const statusTxt = { ok: '<span class="pill verde">Confirmado</span>', pendiente: '<span class="pill amarilla">Falta confirmar</span>', conflicto: '<span class="pill roja">⚠ No coinciden</span>' };
+
+function scoreSelect(id, val) {
+  const g = S.event.gamesPerMatch;
+  return `<select id="${id}">${Array.from({ length: g + 1 }, (_, i) => `<option ${val === i ? 'selected' : ''}>${i}</option>`).join('')}</select>`;
+}
+
+function matchHtml(r, m) {
+  const k = `${r.n}-${m.court}`;
+  return `<div class="match ${m.status || ''}">
+    <div class="fila"><b>Cancha ${m.court}</b><div style="text-align:right">${statusTxt[m.status] || '<span class="pill">Sin resultado</span>'}</div></div>
+    <div class="eq">${esc(m.aNames.join(' y '))} <span class="muted">vs.</span> ${esc(m.bNames.join(' y '))}</div>
+    <div class="fila" style="margin-top:8px;flex-wrap:nowrap">
+      ${scoreSelect('a' + k, m.score ? m.score.a : 0)} <span style="flex:0">–</span> ${scoreSelect('b' + k, m.score ? m.score.b : 0)}
+      <button class="btn-chico" data-save="${k}">Guardar</button>
+      ${m.score ? `<button class="btn-sec btn-chico" data-clear="${k}">Borrar</button>` : ''}
+    </div></div>`;
+}
+
+function renderTorneo() {
+  const e = S.event, r = S.rounds[S.rounds.length - 1];
+  const activos = S.players.filter((p) => p.plays !== false && p.active !== false);
+  const pres = activos.filter((p) => p.present).length;
+  const estados = { inscripcion: 'Inscripción abierta', jugando: 'Torneo en juego', cerrado: 'Torneo cerrado' };
+  $('#estadoTit').textContent = e.status === 'inscripcion' && !S.registrationOpen ? 'Inscripción cerrada' : estados[e.status];
+  const canchas = Math.min(e.courts, Math.floor(pres / 4));
+  $('#estadoSub').textContent = `${pres} presentes de ${activos.length} jugadores · se usan ${canchas} de ${e.courts} canchas · juegan ${canchas * 4}, descansan ${Math.max(0, pres - canchas * 4)}`;
+  $('#autoNext').checked = !!e.autoNext;
+
+  let banner = '';
+  if (r && S.roundComplete && e.status !== 'cerrado') banner = `<div class="banner verde">✔ Ronda ${r.n} completa</div>`;
+  else if (r && r.matches.some((m) => m.status === 'conflicto')) banner = `<div class="banner amarilla">⚠ Hay resultados que no coinciden: revisalos abajo</div>`;
+  $('#bannerRonda').innerHTML = banner;
+  $('#btnRonda').textContent = r ? `Armar ronda ${r.n + 1}` : 'Armar ronda 1';
+  $('#btnRonda').disabled = e.status === 'cerrado';
+
+  $('#rondaActual').classList.toggle('oculto', !r);
+  if (r) {
+    $('#rondaTit').textContent = `Ronda ${r.n}`;
+    $('#rondaTimer').dataset.ends = r.endsAt;
+    $('#partidos').innerHTML = r.matches.map((m) => matchHtml(r, m)).join('');
+    $('#descansan').innerHTML = r.restingNames.length ? `<b>Descansan (${r.restingNames.length}):</b> ${esc(r.restingNames.join(', '))}` : '';
+  }
+  $('#tabla').innerHTML = S.ranking.map((x) => `<tr${x.active ? '' : ' style="opacity:.5"'}><td>${x.pos}</td><td>${esc(x.name)}</td><td class="n">${x.matches}</td><td class="n">${x.games}</td><td class="n">${x.diff}</td><td class="n"><b>${avg(x.avg)}</b></td></tr>`).join('');
+  $('#exportar').href = '/api/admin/export.csv?key=' + encodeURIComponent(localStorage.getItem('adminKey') || '');
+
+  const prev = S.rounds.slice(0, -1).reverse();
+  $('#historial').innerHTML = prev.length ? '<h2>Rondas anteriores</h2>' + prev.map((x) => `<details><summary>Ronda ${x.n} ${x.matches.every((m) => m.status === 'ok') ? '✔' : '⚠'}</summary>${x.matches.map((m) => matchHtml(x, m)).join('')}<p class="muted">Descansaron: ${esc(x.restingNames.join(', '))}</p></details>`).join('') : '<p class="muted">Todavía no hay rondas anteriores.</p>';
+  $('#historial').classList.toggle('oculto', !prev.length);
+
+  $('#cerrar').classList.toggle('oculto', e.status === 'cerrado');
+  $('#reabrir').classList.toggle('oculto', e.status !== 'cerrado');
+  $('#linkTv').textContent = $('#linkTv').href = location.origin + '/tv';
+  $('#linkInsc').textContent = $('#linkInsc').href = location.origin + '/inscripcion';
+  tickTimers();
+}
+
+document.addEventListener('click', (ev) => {
+  const s = ev.target.closest('[data-save]'), c = ev.target.closest('[data-clear]');
+  if (s) { const [n, court] = s.dataset.save.split('-'); act('/api/admin/result', { round: +n, court: +court, a: +$('#a' + s.dataset.save).value, b: +$('#b' + s.dataset.save).value }, 'Resultado guardado'); }
+  if (c && confirm('¿Borrar este resultado?')) { const [n, court] = c.dataset.clear.split('-'); act('/api/admin/result', { round: +n, court: +court, clear: true }); }
+  const t = ev.target.closest('[data-timer]');
+  if (t) act('/api/admin/timer', { addMinutes: +t.dataset.timer });
+});
+
+$('#btnRonda').onclick = () => act('/api/admin/round', {}, 'Ronda armada');
+$('#autoNext').onchange = (e) => act('/api/admin/config', { autoNext: e.target.checked }, e.target.checked ? 'Ronda automática activada' : 'Ronda automática desactivada');
+$('#timerRestart').onclick = () => confirm('¿Reiniciar el timer de esta ronda?') && act('/api/admin/timer', { restart: true });
+$('#deshacer').onclick = () => confirm('¿Deshacer la ronda actual? Se borra la ronda y sus resultados.') && act('/api/admin/round/undo', {}, 'Ronda deshecha');
+$('#cerrar').onclick = () => confirm('¿Cerrar el torneo? En la TV se va a mostrar el podio.') && act('/api/admin/close', {}, 'Torneo cerrado');
+$('#reabrir').onclick = () => act('/api/admin/reopen', {});
+$('#copiar').onclick = async () => { await navigator.clipboard.writeText(S.roundText); toast('Copiado: pegalo en WhatsApp'); };
+
+// ---- Jugadores ----
+function renderJugadores() {
+  const url = location.origin + '/inscripcion';
+  $('#urlInsc').textContent = url;
+  const qr = '/api/qr.svg?text=' + encodeURIComponent(url);
+  if ($('#qr').getAttribute('src') !== qr) { $('#qr').src = qr; $('#bajarQr').href = qr; }
+  const ps = S.players.slice().sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  const juegan = ps.filter((p) => p.plays !== false);
+  $('#jugTit').textContent = `Inscriptos: ${juegan.length} juegan · ${ps.length - juegan.length} no juegan · ${juegan.filter((p) => p.present && p.active !== false).length} presentes`;
+  const q = busqueda.toLowerCase();
+  $('#lista').innerHTML = ps.filter((p) => !q || p.name.toLowerCase().includes(q) || (p.phone || '').includes(q)).map((p) => `
+    <div class="jug ${p.active === false ? 'baja' : ''}">
+      <div class="n"><b>${esc(p.name)} ${p.test ? '<span class="pill">prueba</span>' : ''}</b><span class="muted">${esc(p.phone || '')} ${p.level ? '· ' + esc(p.level) : ''} ${p.plays === false ? '· no juega' : ''}</span></div>
+      ${p.plays !== false ? `<label class="sw"><input type="checkbox" data-pres="${p.id}" ${p.present ? 'checked' : ''}> Presente</label>` : ''}
+      <button class="btn-sec btn-chico" data-link="${p.id}">Link</button>
+      <button class="btn-sec btn-chico" data-edit="${p.id}">Editar</button>
+      ${p.plays !== false ? (p.active === false ? `<button class="btn-chico" data-act="${p.id}">Volver</button>` : `<button class="btn-sec btn-chico" data-baja="${p.id}">Sacar</button>`) : ''}
+      <button class="btn-rojo btn-chico" data-del="${p.id}">🗑</button>
+    </div>`).join('') || '<p class="muted">No hay inscriptos todavía.</p>';
+}
+
+$('#buscar').oninput = (e) => { busqueda = e.target.value; renderJugadores(); };
+$('#lista').addEventListener('change', (e) => {
+  const id = e.target.dataset.pres;
+  if (id) A('/api/admin/players/' + id, { method: 'PUT', body: { present: e.target.checked } }).then(refresh).catch((x) => alert(x.message));
+});
+$('#lista').addEventListener('click', async (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  const id = b.dataset.link || b.dataset.edit || b.dataset.baja || b.dataset.act || b.dataset.del;
+  const p = S.players.find((x) => x.id === id); if (!p) return;
+  const put = (body, msg) => A('/api/admin/players/' + id, { method: 'PUT', body }).then(() => { msg && toast(msg); refresh(); }).catch((x) => alert(x.message));
+  if (b.dataset.link) {
+    const link = location.origin + '/j/' + p.token;
+    try { await navigator.clipboard.writeText(`Hola ${p.name.split(' ')[0]}! Este es tu link para el torneo ${S.event.name}: ${link}`); toast('Link copiado'); }
+    catch (x) { prompt('Link personal de ' + p.name, link); }
+  }
+  if (b.dataset.edit) {
+    const name = prompt('Nombre y apellido', p.name); if (name === null) return;
+    const phone = prompt('Celular', p.phone || ''); if (phone === null) return;
+    const level = prompt('Nivel (principiante / intermedio / avanzado, o vacío)', p.level || ''); if (level === null) return;
+    const plays = confirm('¿Juega al pádel?\n\nAceptar = Sí · Cancelar = No');
+    put({ name, phone, level: level.trim().toLowerCase(), plays }, 'Guardado');
+  }
+  if (b.dataset.baja && confirm(`¿Sacar a ${p.name} del torneo? Sus partidos quedan en la tabla y no entra en las próximas rondas.`)) put({ active: false }, 'Jugador fuera del torneo');
+  if (b.dataset.act) put({ active: true, present: true }, 'Vuelve a la grilla');
+  if (b.dataset.del && confirm(`¿Borrar a ${p.name}?`)) A('/api/admin/players/' + id, { method: 'DELETE' }).then(refresh).catch((x) => alert(x.message));
+});
+$('#agregar').onclick = async () => {
+  try {
+    await A('/api/admin/players', { method: 'POST', body: { name: $('#nNombre').value, phone: $('#nCel').value, level: $('#nNivel').value, plays: $('#nJuega').checked, present: $('#nPresente').checked } });
+    $('#nNombre').value = ''; $('#nCel').value = ''; $('#nNivel').value = '';
+    toast('Agregado'); refresh();
+  } catch (e) { alert(e.message); }
+};
+$('#copiarInv').onclick = async () => {
+  const url = location.origin + '/inscripcion';
+  await navigator.clipboard.writeText(`🎾 ¡Torneo de pádel en el ${S.event.name}! Anotate acá: ${url}`);
+  toast('Invitación copiada');
+};
+
+// ---- Evento ----
+function fillConfig() {
+  const e = S.event;
+  $('#cNombre').value = e.name; $('#cCanchas').value = e.courts; $('#cMax').value = e.maxPlayers;
+  $('#cGames').value = e.gamesPerMatch; $('#cMin').value = e.roundMinutes; $('#cHoras').value = e.hours; $('#cCierre').value = e.closeDate || '';
+  configInfo();
+}
+function configInfo() {
+  const rondas = Math.floor((+$('#cHoras').value * 60) / (+$('#cMin').value || 20));
+  $('#cInfo').textContent = `Entran unas ${rondas} rondas de ${$('#cMin').value} minutos.`;
+}
+['#cHoras', '#cMin'].forEach((s) => $(s).addEventListener('input', configInfo));
+$('#guardar').onclick = () => act('/api/admin/config', {
+  name: $('#cNombre').value, courts: +$('#cCanchas').value, maxPlayers: +$('#cMax').value, gamesPerMatch: +$('#cGames').value,
+  roundMinutes: +$('#cMin').value, hours: +$('#cHoras').value, closeDate: $('#cCierre').value,
+}, 'Configuración guardada');
+$('#resetRondas').onclick = () => confirm('¿Borrar todas las rondas y resultados? Los inscriptos quedan, sin marcar presentes.') && act('/api/admin/reset', { mode: 'rondas' }, 'Rondas borradas');
+$('#resetTodo').onclick = () => prompt('Esto borra TODO. Escribí BORRAR para confirmar.') === 'BORRAR' && act('/api/admin/reset', { mode: 'todo' }, 'Todo borrado');
+
+// ---- Calculadora ----
+let calcFilled = false;
+function fillCalc() {
+  if (calcFilled) return; calcFilled = true;
+  const juegan = S.players.filter((p) => p.plays !== false && p.active !== false).length;
+  $('#kJug').value = juegan || S.event.maxPlayers; $('#kHoras').value = S.event.hours; $('#kMin').value = S.event.roundMinutes; $('#kCanchas').value = S.event.courts;
+}
+$('#kUsarPres').onclick = () => {
+  const act = S.players.filter((p) => p.plays !== false && p.active !== false);
+  const pres = act.filter((p) => p.present).length;
+  $('#kJug').value = pres || act.length;
+  toast(pres ? `${pres} presentes` : `${act.length} inscriptos que juegan`);
+};
+$('#calcular').onclick = async () => {
+  const k = await A('/api/admin/calc', { method: 'POST', body: { players: +$('#kJug').value, hours: +$('#kHoras').value, minutes: +$('#kMin').value, courtsAvailable: +$('#kCanchas').value, target: +$('#kObj').value } });
+  const box = $('#kRes'); box.classList.remove('oculto');
+  if (!k.rows.length) { box.innerHTML = '<p class="err">Hacen falta al menos 4 jugadores.</p>'; return; }
+  const obj = +$('#kObj').value;
+  const rec = k.rows.find((r) => r.courts === k.recommended);
+  box.innerHTML = `<h2>Resultado</h2>
+    <p>En <b>${k.hours} h</b> entran <b>${k.rounds} rondas</b> de ${k.minutes} minutos.</p>
+    <div class="banner verde">Recomendado: ${rec.courts} cancha${rec.courts > 1 ? 's' : ''} → cada uno juega unos ${String(rec.perPlayer).replace('.', ',')} partidos</div>
+    <p class="muted">Para que nadie descanse dos rondas seguidas hacen falta al menos <b>${k.minCourtsNoDoubleRest}</b> canchas (con ${k.players} personas). Con ${k.maxCourts} canchas juegan casi todos siempre.</p>
+    <div style="overflow-x:auto"><table><thead><tr><th>Canchas</th><th class="n">Juegan</th><th class="n">Descansan</th><th class="n">Partidos c/u</th>${obj ? `<th class="n">Horas para ${obj} partidos</th>` : ''}<th>Notas</th></tr></thead><tbody>
+    ${k.rows.map((r) => `<tr class="${r.courts === k.recommended ? 'rec' : ''}"><td>${r.courts}</td><td class="n">${r.playing}</td><td class="n">${r.resting}</td><td class="n">${String(r.perPlayer).replace('.', ',')}</td>${obj ? `<td class="n">${String(r.hoursForTarget).replace('.', ',')} h</td>` : ''}<td>${!r.noDoubleRest ? '⚠ algunos descansan 2 seguidas' : !r.noTriplePlay ? 'algunos juegan 3 seguidas' : r.resting === 0 ? 'nadie descansa' : '✔ descansos parejos'}</td></tr>`).join('')}
+    </tbody></table></div>
+    <button class="btn-block" id="aplicar">Usar ${rec.courts} canchas y ${k.hours} h en el evento</button>`;
+  $('#aplicar').onclick = () => act('/api/admin/config', { courts: rec.courts, hours: k.hours, roundMinutes: k.minutes }, 'Evento actualizado');
+};
+
+// ---- Prueba ----
+$('#simular').onclick = async () => {
+  const s = await A('/api/admin/simulate', { method: 'POST', body: { players: +$('#sJug').value, courts: +$('#sCan').value, rounds: +$('#sRon').value, games: +$('#sGam').value } }).catch((e) => alert(e.message));
+  if (!s) return;
+  const ok = (b) => b ? '✔' : '⚠';
+  $('#sRes').classList.remove('oculto');
+  $('#sRes').innerHTML = `<h2>Resultado de la simulación</h2>
+    <p>${ok(s.maxPlayed - s.minPlayed <= 1)} Partidos por jugador: entre <b>${s.minPlayed}</b> y <b>${s.maxPlayed}</b> (promedio ${String(s.avgPlayed).replace('.', ',')})</p>
+    <p>${ok(!s.doubleRests)} Descansaron dos rondas seguidas: <b>${s.doubleRests}</b> jugadores</p>
+    <p>${ok(!s.triplePlays)} Jugaron tres rondas seguidas: <b>${s.triplePlays}</b> jugadores ${s.triplePlays && s.courts * 4 >= s.players ? '<span class="muted">(normal: no sobra nadie para descansar)</span>' : ''}</p>
+    <p>${ok(!s.partnerRepeats)} Compañeros repetidos: <b>${s.partnerRepeats}</b></p>
+    <details><summary>Ronda por ronda de cada jugador (J = juega, D = descansa)</summary><table><tbody>${s.perPlayer.map((p) => `<tr><td>${esc(p.name)}</td><td class="hist">${p.history}</td><td class="n">${p.played} PJ</td></tr>`).join('')}</tbody></table></details>
+    <details><summary>Tabla final simulada</summary><table><thead><tr><th>#</th><th>Jugador</th><th class="n">PJ</th><th class="n">Games</th><th class="n">Prom.</th></tr></thead><tbody>${s.ranking.map((r) => `<tr><td>${r.pos}</td><td>${esc(r.name)}</td><td class="n">${r.matches}</td><td class="n">${r.games}</td><td class="n">${avg(r.avg)}</td></tr>`).join('')}</tbody></table></details>`;
+};
+$('#tAgregar').onclick = () => act('/api/admin/test-players', { n: +$('#tN').value }, 'Jugadores de prueba agregados');
+$('#tBorrar').onclick = () => confirm('¿Borrar los jugadores de prueba?') && act('/api/admin/test-players/delete', {}, 'Borrados');
+
+let started = false;
+function start() { if (started) return; started = true; live(refresh); }
+login().then((ok) => ok && start());
+</script>
+</body>
+</html>

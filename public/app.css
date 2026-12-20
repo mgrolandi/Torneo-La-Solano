@@ -1,0 +1,57 @@
+/* Colores provisorios: se ajustan con el logo de La Solano */
+:root {
+  --primario: #0d2b45;
+  --acento: #2e9d5b;
+  --acento2: #f2b630;
+  --fondo: #f3f5f2;
+  --tarjeta: #ffffff;
+  --texto: #1b1f23;
+  --suave: #5f6b73;
+  --rojo: #c0392b;
+  --radio: 16px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--fondo); color: var(--texto); font-size: 18px; line-height: 1.35; }
+header.top { background: var(--primario); color: #fff; padding: 10px 16px; display: flex; align-items: center; gap: 12px; }
+header.top img { height: 48px; width: auto; background: #fff; border-radius: 10px; padding: 3px; }
+header.top .t { font-weight: 800; font-size: 20px; }
+header.top .s { font-size: 14px; opacity: .85; }
+main { max-width: 640px; margin: 0 auto; padding: 16px; }
+.card { background: var(--tarjeta); border-radius: var(--radio); padding: 18px; margin-bottom: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+h1 { font-size: 26px; margin: 0 0 10px; }
+h2 { font-size: 21px; margin: 0 0 10px; }
+label { display: block; font-weight: 700; margin: 14px 0 6px; }
+input, select { width: 100%; font-size: 19px; padding: 13px; border: 2px solid #cfd6da; border-radius: 12px; background: #fff; }
+input:focus, select:focus { outline: none; border-color: var(--acento); }
+button, .btn { display: inline-block; font-size: 19px; font-weight: 700; padding: 15px 18px; border: 0; border-radius: 14px; background: var(--acento); color: #fff; cursor: pointer; text-align: center; text-decoration: none; }
+button:disabled { opacity: .45; cursor: default; }
+.btn-block { display: block; width: 100%; margin-top: 12px; }
+.btn-sec { background: #e5eae7; color: var(--texto); }
+.btn-dark { background: var(--primario); }
+.btn-rojo { background: var(--rojo); }
+.btn-chico { font-size: 15px; padding: 9px 12px; border-radius: 10px; }
+.opciones { display: flex; gap: 10px; flex-wrap: wrap; }
+.opciones button { flex: 1; background: #e5eae7; color: var(--texto); min-width: 70px; }
+.opciones button.on { background: var(--primario); color: #fff; }
+.muted { color: var(--suave); font-size: 15px; }
+.err { color: var(--rojo); font-weight: 700; margin-top: 10px; }
+.ok { color: var(--acento); font-weight: 700; }
+.grande { font-size: 30px; font-weight: 800; line-height: 1.2; }
+.enorme { font-size: 44px; font-weight: 900; }
+.pill { display: inline-block; padding: 3px 10px; border-radius: 999px; background: #e5eae7; font-size: 14px; font-weight: 700; }
+.pill.verde { background: #d7f0e0; color: #1e6b3d; }
+.pill.amarilla { background: #fdf0cc; color: #7a5a00; }
+.pill.roja { background: #f8d7d3; color: #8c2318; }
+table { width: 100%; border-collapse: collapse; font-size: 16px; }
+th, td { padding: 8px 6px; text-align: left; border-bottom: 1px solid #e6e9eb; }
+th { font-size: 13px; text-transform: uppercase; color: var(--suave); }
+td.n, th.n { text-align: right; }
+tr.yo td { background: #fff6d8; font-weight: 800; }
+.timer { font-variant-numeric: tabular-nums; font-weight: 900; }
+.timer.fin { color: var(--rojo); }
+.fila { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.fila > * { flex: 1; }
+.centro { text-align: center; }
+.oculto { display: none !important; }
+.toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: #222; color: #fff; padding: 12px 18px; border-radius: 12px; font-weight: 700; z-index: 99; }

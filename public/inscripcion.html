@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inscripción – La Solano</title>
+<link rel="stylesheet" href="/app.css">
+<link rel="icon" href="/logo">
+</head>
+<body>
+<main>
+  <div id="ya" class="card oculto">
+    <h2>Ya estás inscripto/a</h2>
+    <p>Como <b id="yaNombre"></b>. Tu link personal tiene todo lo del torneo.</p>
+    <a class="btn btn-block" id="yaLink" href="#">Ir a mi link</a>
+    <button class="btn-sec btn-block" id="otra">Inscribir a otra persona</button>
+  </div>
+
+  <div id="cerrada" class="card oculto">
+    <h2>La inscripción está cerrada</h2>
+    <p>Si querés jugar, hablá con la organizadora.</p>
+  </div>
+
+  <form id="form" class="card oculto" autocomplete="on">
+    <h1 id="titulo">Inscripción</h1>
+    <p class="muted" id="cierre"></p>
+
+    <label for="name">Nombre y apellido</label>
+    <input id="name" name="name" autocomplete="name" required>
+
+    <label for="phone">Celular</label>
+    <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="11 2345 6789" required>
+
+    <label>¿Jugás al pádel?</label>
+    <div class="opciones" id="plays">
+      <button type="button" data-v="si" class="on">Sí</button>
+      <button type="button" data-v="no">No</button>
+    </div>
+
+    <div id="nivelBox">
+      <label>Nivel <span class="muted">(opcional)</span></label>
+      <div class="opciones" id="level">
+        <button type="button" data-v="principiante">Principiante</button>
+        <button type="button" data-v="intermedio">Intermedio</button>
+        <button type="button" data-v="avanzado">Avanzado</button>
+      </div>
+    </div>
+
+    <button type="submit" class="btn-block" id="enviar">Inscribirme</button>
+    <div class="err" id="err"></div>
+  </form>
+</main>
+<script src="/app.js"></script>
+<script>
+header('Torneo Mexicano de pádel');
+let plays = 'si', level = '';
+
+function pick(groupId, cb, toggle) {
+  $('#' + groupId).addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const wasOn = b.classList.contains('on');
+    $('#' + groupId).querySelectorAll('button').forEach((x) => x.classList.remove('on'));
+    if (toggle && wasOn) return cb('');
+    b.classList.add('on'); cb(b.dataset.v);
+  });
+}
+pick('plays', (v) => { plays = v; $('#nivelBox').classList.toggle('oculto', v === 'no'); });
+pick('level', (v) => { level = v; }, true);
+
+async function init() {
+  const info = await api('/api/public');
+  setTitle(info.event.name);
+  $('#titulo').textContent = 'Inscripción – ' + info.event.name;
+  if (info.event.closeDate) {
+    $('#cierre').textContent = 'La inscripción cierra el ' + new Date(info.event.closeDate).toLocaleString('es-AR', { dateStyle: 'full', timeStyle: 'short' }) + '.';
+  }
+  const token = localStorage.getItem('miToken');
+  if (token && !location.hash.includes('otra')) {
+    try {
+      const me = await api('/api/me/' + token);
+      $('#yaNombre').textContent = me.me.name;
+      $('#yaLink').href = '/j/' + token;
+      $('#ya').classList.remove('oculto');
+      return;
+    } catch (e) { /* link viejo: sigue al formulario */ }
+  }
+  if (!info.event.registrationOpen) return $('#cerrada').classList.remove('oculto');
+  $('#form').classList.remove('oculto');
+}
+
+$('#otra').onclick = () => { location.hash = 'otra'; location.reload(); };
+
+$('#form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('#err').textContent = '';
+  $('#enviar').disabled = true;
+  try {
+    const r = await api('/api/register', { method: 'POST', body: { name: $('#name').value, phone: $('#phone').value, plays: plays === 'si', level } });
+    localStorage.setItem('miToken', r.token);
+    location.href = '/j/' + r.token + '?nuevo=1';
+  } catch (err) {
+    $('#err').textContent = err.message;
+    $('#enviar').disabled = false;
+  }
+});
+
+init().catch((e) => { $('#cerrada').classList.remove('oculto'); $('#cerrada').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; });
+</script>
+</body>
+</html>

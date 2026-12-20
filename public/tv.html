@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TV – La Solano</title>
+<link rel="stylesheet" href="/app.css">
+<link rel="icon" href="/logo">
+<style>
+  body { background: var(--primario); color: #fff; font-size: 2vw; overflow: hidden; height: 100vh; }
+  .wrap { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; padding: 1.2vw 1.6vw; gap: 1vw; }
+  .top { display: flex; align-items: center; gap: 1.5vw; }
+  .top img { height: 7vw; background: #fff; border-radius: 1vw; padding: .3vw; }
+  .top .nombre { font-size: 3.2vw; font-weight: 900; flex: 1; }
+  .top .ronda { font-size: 2.6vw; font-weight: 800; text-align: right; }
+  .top .timer { font-size: 5.5vw; min-width: 16vw; text-align: right; color: var(--acento2); }
+  .top .timer.fin { color: #ff6b5b; }
+  .cuerpo { display: grid; grid-template-columns: 1.5fr 1fr; gap: 1.5vw; min-height: 0; }
+  .canchas { display: grid; gap: 1vw; grid-auto-rows: 1fr; min-height: 0; }
+  .cancha { background: rgba(255,255,255,.1); border-radius: 1.2vw; padding: .8vw 1.4vw; display: grid; grid-template-columns: 9vw 1fr auto; align-items: center; gap: 1vw; }
+  .cancha .num { font-size: 1.3vw; text-transform: uppercase; opacity: .8; text-align: center; line-height: 1; }
+  .cancha .num b { display: block; font-size: 4.5vw; opacity: 1; color: var(--acento2); }
+  .cancha .eq { font-size: 2.1vw; font-weight: 800; line-height: 1.25; }
+  .cancha .eq .v { font-size: 1.4vw; opacity: .7; font-weight: 600; }
+  .cancha .res { font-size: 3.4vw; font-weight: 900; text-align: right; }
+  .cancha .res small { display: block; font-size: 1.1vw; font-weight: 600; opacity: .75; }
+  .tabla { background: #fff; color: var(--texto); border-radius: 1.2vw; padding: 1vw 1.2vw; overflow: hidden; }
+  .tabla h2 { font-size: 1.8vw; margin: 0 0 .4vw; }
+  .tabla table { font-size: 1.35vw; }
+  .tabla td, .tabla th { padding: .3vw .4vw; }
+  .tabla th { font-size: .9vw; }
+  .descansan { font-size: 1.6vw; background: rgba(255,255,255,.1); border-radius: 1vw; padding: .7vw 1.2vw; }
+  .descansan b { color: var(--acento2); }
+  .espera { display: flex; align-items: center; justify-content: center; gap: 4vw; text-align: center; }
+  .espera img { width: 24vw; background: #fff; border-radius: 1vw; padding: 1vw; }
+  .espera .big { font-size: 4vw; font-weight: 900; }
+  .podio { display: flex; align-items: flex-end; justify-content: center; gap: 2vw; height: 100%; }
+  .podio .col { text-align: center; width: 24vw; }
+  .podio .nom { font-size: 2.8vw; font-weight: 900; margin-bottom: .6vw; }
+  .podio .bar { background: var(--acento2); color: var(--primario); border-radius: 1vw 1vw 0 0; font-size: 6vw; font-weight: 900; display: flex; align-items: flex-start; justify-content: center; padding-top: 1vw; }
+  .podio .dat { font-size: 1.4vw; opacity: .85; margin-top: .4vw; }
+  #pantallaCompleta { position: fixed; right: 1vw; bottom: 1vw; font-size: 14px; padding: 8px 12px; opacity: .5; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <img src="/logo" alt="La Solano" onerror="this.style.display='none'">
+    <div class="nombre" id="nombre">La Solano</div>
+    <div class="ronda" id="ronda"></div>
+    <div class="timer" id="timer"></div>
+  </div>
+  <div id="cuerpo" class="cuerpo"></div>
+  <div id="pie"></div>
+</div>
+<button id="pantallaCompleta" class="btn-sec">Pantalla completa</button>
+<script src="/app.js"></script>
+<script>
+const MEDAL = ['🥇', '🥈', '🥉'];
+async function refresh() {
+  const d = await api('/api/tv');
+  setServerNow(d.now);
+  document.title = d.event.name + ' – TV';
+  $('#nombre').textContent = d.event.name;
+  const r = d.round;
+  $('#ronda').innerHTML = r && !d.podium ? `Ronda ${r.n}${d.event.estimatedRounds ? ' <span style="opacity:.6">de ~' + d.event.estimatedRounds + '</span>' : ''}` : '';
+  const t = $('#timer');
+  if (r && !d.podium) { t.dataset.ends = r.endsAt; } else { delete t.dataset.ends; t.textContent = ''; }
+
+  if (d.podium) {
+    const order = [1, 0, 2].filter((i) => d.podium[i]);
+    const h = [70, 85, 55];
+    $('#cuerpo').style.display = 'block';
+    $('#cuerpo').innerHTML = `<div class="podio">${order.map((i) => { const p = d.podium[i]; return `<div class="col"><div class="nom">${MEDAL[i]} ${esc(p.name)}</div><div class="bar" style="height:${h[i] * 0.45}vh">${i + 1}</div><div class="dat">${p.games} games · ${p.matches} partidos · prom. ${avg(p.avg)}</div></div>`; }).join('')}</div>`;
+    $('#pie').innerHTML = '';
+    return;
+  }
+
+  if (!r) {
+    const url = location.origin + '/inscripcion';
+    $('#cuerpo').style.display = 'block';
+    $('#cuerpo').innerHTML = `<div class="espera" style="height:100%"><img src="/api/qr.svg?text=${encodeURIComponent(url)}" alt="QR"><div><div class="big">¡Anotate!</div><p>Escaneá el código o entrá a<br><b>${esc(url.replace(/^https?:\/\//, ''))}</b></p><p>Presentes: <b>${d.present}</b> de ${d.registered} inscriptos</p></div></div>`;
+    $('#pie').innerHTML = '';
+    return;
+  }
+
+  $('#cuerpo').style.display = '';
+  const status = (m) => m.status === 'ok' ? '✔' : m.status === 'pendiente' ? 'a confirmar' : m.status === 'conflicto' ? 'revisar' : '';
+  const canchas = r.matches.map((m) => `<div class="cancha"><div class="num">Cancha<b>${m.court}</b></div>
+    <div class="eq">${esc(m.a.join(' y '))}<br><span class="v">vs.</span> ${esc(m.b.join(' y '))}</div>
+    <div class="res">${m.score ? m.score.a + '–' + m.score.b : ''}<small>${status(m)}</small></div></div>`).join('');
+  const filas = Math.max(8, Math.min(d.ranking.length, 15));
+  const tabla = d.ranking.slice(0, filas).map((x) => `<tr><td>${x.pos}</td><td>${esc(x.name)}</td><td class="n">${x.matches}</td><td class="n">${x.games}</td><td class="n"><b>${avg(x.avg)}</b></td></tr>`).join('');
+  $('#cuerpo').innerHTML = `<div class="canchas">${canchas}</div>
+    <div class="tabla"><h2>Tabla de posiciones</h2><table><thead><tr><th>#</th><th>Jugador</th><th class="n">PJ</th><th class="n">Games</th><th class="n">Prom.</th></tr></thead><tbody>${tabla}</tbody></table></div>`;
+  $('#pie').innerHTML = r.resting.length ? `<div class="descansan"><b>Descansan:</b> ${esc(r.resting.join(' · '))}</div>` : '';
+  tickTimers();
+}
+$('#pantallaCompleta').onclick = () => { document.documentElement.requestFullscreen?.(); $('#pantallaCompleta').remove(); };
+live(() => refresh().catch(() => {}));
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "name": "torneo-mexicano-la-solano",
+  "version": "1.0.0",
+  "private": true,
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "test": "node test/simular.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "express": "^4.21.2", "pg": "^8.13.1", "qrcode": "^1.5.4" }
+}

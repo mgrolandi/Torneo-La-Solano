@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Mi torneo – La Solano</title>
+<link rel="stylesheet" href="/app.css">
+<link rel="icon" href="/logo">
+<link rel="apple-touch-icon" href="/logo">
+<style>
+  .estado { text-align: center; }
+  .estado .ronda { font-size: 20px; font-weight: 700; color: var(--suave); }
+  .estado .cancha { font-size: 54px; font-weight: 900; color: var(--primario); margin: 4px 0; }
+  .estado .vs { font-size: 24px; font-weight: 800; }
+  .estado .vs span { color: var(--suave); font-weight: 600; }
+  .estado .timer { font-size: 40px; margin-top: 10px; }
+  .presente { font-size: 26px; padding: 22px; }
+  .marcador { display: grid; grid-template-columns: repeat(auto-fit, minmax(54px, 1fr)); gap: 8px; }
+  .marcador button { font-size: 26px; padding: 14px 0; background: #e5eae7; color: var(--texto); }
+  .marcador button.on { background: var(--primario); color: #fff; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); text-align: center; gap: 6px; }
+  .stats b { display: block; font-size: 28px; }
+  .stats span { font-size: 13px; color: var(--suave); }
+  #podio .p { font-size: 24px; font-weight: 800; margin: 6px 0; }
+</style>
+</head>
+<body>
+<main>
+  <div id="bienvenida" class="card oculto">
+    <h2>¡Listo, quedaste inscripto/a! 🎾</h2>
+    <p>Este es <b>tu link personal</b>. Acá vas a ver en qué cancha jugás, con quién y cuándo descansás.</p>
+    <p class="muted">Guardalo: en iPhone tocá <b>Compartir → Agregar a inicio</b>; en Android, <b>⋮ → Agregar a pantalla principal</b>. También quedó guardado en este celular.</p>
+  </div>
+
+  <div class="card"><h1 id="nombre">…</h1><div id="sub" class="muted"></div></div>
+
+  <div id="podio" class="card oculto"></div>
+
+  <button id="btnPresente" class="btn-block presente oculto">📍 Estoy acá</button>
+  <div id="yaPresente" class="card centro oculto"><span class="ok">✔ Estás presente</span></div>
+
+  <div id="estado" class="card estado oculto"></div>
+
+  <div id="resultado" class="card oculto"></div>
+
+  <div id="avisos" class="card oculto">
+    <p>¿Querés que el celular vibre y suene cuando sale la ronda nueva?</p>
+    <button class="btn-dark btn-block" id="btnAvisos">🔔 Activar avisos</button>
+    <p class="muted">Dejá esta página abierta durante el torneo.</p>
+  </div>
+
+  <div id="misStats" class="card oculto">
+    <h2>Mis números</h2>
+    <div class="stats" id="statsBox"></div>
+  </div>
+
+  <div id="tablaBox" class="card oculto">
+    <h2>Tabla de posiciones</h2>
+    <p class="muted">Ordenada por promedio de games por partido.</p>
+    <table><thead><tr><th>#</th><th>Jugador</th><th class="n">PJ</th><th class="n">Games</th><th class="n">Prom.</th></tr></thead><tbody id="tabla"></tbody></table>
+  </div>
+</main>
+<script src="/app.js"></script>
+<script>
+header('Torneo Mexicano');
+const token = location.pathname.split('/').pop();
+localStorage.setItem('miToken', token);
+if (new URLSearchParams(location.search).has('nuevo')) {
+  $('#bienvenida').classList.remove('oculto');
+  history.replaceState(null, '', location.pathname);
+}
+
+let lastRound = null, sel = { us: null, them: null }, data = null;
+
+async function refresh() {
+  try {
+    data = await api('/api/me/' + token);
+  } catch (e) {
+    $('#nombre').textContent = e.message; return;
+  }
+  setServerNow(data.now);
+  setTitle(data.event.name);
+  render();
+}
+
+function render() {
+  const d = data, e = d.event;
+  $('#nombre').textContent = d.me.name;
+  $('#sub').textContent = d.me.plays ? '' : 'Estás anotado/a como invitado/a (no jugás).';
+
+  // Aviso de ronda nueva
+  const rn = d.round ? d.round.n : 0;
+  if (lastRound !== null && rn > lastRound) { alertNewRound(); sel = { us: null, them: null }; }
+  lastRound = rn;
+
+  const closed = e.status === 'cerrado';
+  $('#btnPresente').classList.toggle('oculto', !d.me.plays || d.me.present || closed || !d.me.active);
+  $('#yaPresente').classList.toggle('oculto', !d.me.plays || !d.me.present || closed);
+  $('#avisos').classList.toggle('oculto', !d.me.plays || !!audioCtx || closed);
+
+  // Podio
+  if (d.podium) {
+    const medal = ['🥇', '🥈', '🥉'];
+    $('#podio').innerHTML = '<h2>🏆 ¡Terminó el torneo!</h2>' + d.podium.map((p, i) => `<div class="p">${medal[i]} ${esc(p.name)}</div>`).join('');
+    $('#podio').classList.remove('oculto');
+  } else $('#podio').classList.add('oculto');
+
+  // Estado de la ronda
+  const st = $('#estado'), c = d.current;
+  st.classList.remove('oculto');
+  const timer = d.round && !closed ? `<div class="timer" data-ends="${d.round.endsAt}"></div>` : '';
+  if (closed) {
+    st.classList.add('oculto');
+  } else if (!d.me.active) {
+    st.innerHTML = '<div class="grande">Ya no estás en la grilla del torneo.</div>';
+  } else if (!c) {
+    st.innerHTML = `<div class="grande">Todavía no arrancó</div><p class="muted">${d.me.plays && !d.me.present ? 'Cuando llegues al club, tocá <b>“Estoy acá”</b>.' : 'Cuando salga la primera ronda la vas a ver acá.'}</p>`;
+  } else if (c.type === 'juega') {
+    st.innerHTML = `<div class="ronda">Ronda ${c.round}</div><div class="cancha">Cancha ${c.court}</div>
+      <div class="vs">Vos y ${esc(c.partner)} <span>vs.</span> ${esc(c.rivals.join(' y '))}</div>${timer}`;
+  } else if (c.type === 'descansa') {
+    st.innerHTML = `<div class="ronda">Ronda ${c.round}</div><div class="cancha">Descansás</div>
+      <div class="vs">${c.sure ? 'Volvés a jugar en la ronda ' + c.nextRound : 'Atento/a a la ronda ' + c.nextRound}</div>${timer}`;
+  } else {
+    st.innerHTML = `<div class="ronda">Ronda ${c.round}</div><div class="grande">No estás en esta ronda</div>
+      <p class="muted">${d.me.present ? 'Entrás en la próxima.' : 'Tocá “Estoy acá” para entrar en la próxima ronda.'}</p>${timer}`;
+  }
+  tickTimers();
+
+  renderResultado();
+
+  // Mis números
+  if (d.stats && d.me.plays) {
+    $('#misStats').classList.remove('oculto');
+    $('#statsBox').innerHTML = `<div><b>${d.stats.pos}.º</b><span>de ${d.stats.of}</span></div><div><b>${d.stats.matches}</b><span>partidos</span></div><div><b>${d.stats.games}</b><span>games</span></div><div><b>${avg(d.stats.avg)}</b><span>promedio</span></div>`;
+  }
+  if (d.ranking.length && d.round) {
+    $('#tablaBox').classList.remove('oculto');
+    $('#tabla').innerHTML = d.ranking.map((r) => `<tr class="${r.me ? 'yo' : ''}"><td>${r.pos}</td><td>${esc(r.name)}</td><td class="n">${r.matches}</td><td class="n">${r.games}</td><td class="n">${avg(r.avg)}</td></tr>`).join('');
+  }
+}
+
+function renderResultado() {
+  const box = $('#resultado'), c = data.current, g = data.event.gamesPerMatch;
+  if (!c || c.type !== 'juega' || data.event.status === 'cerrado') return box.classList.add('oculto');
+  box.classList.remove('oculto');
+  const mine = c.myTeam, other = mine === 'a' ? 'b' : 'a';
+  const us = c.score ? c.score[mine] : null, them = c.score ? c.score[other] : null;
+
+  if (c.status === 'ok') {
+    box.innerHTML = `<h2>Resultado</h2><div class="enorme centro">${us} – ${them}</div><p class="centro ok">✔ Confirmado</p>`;
+    return;
+  }
+  if (c.status === 'pendiente' && c.reportedTeam === mine) {
+    box.innerHTML = `<h2>Resultado cargado</h2><div class="enorme centro">${us} – ${them}</div>
+      <p class="centro muted">Esperando que confirme la otra pareja.</p>
+      <button class="btn-sec btn-block" id="corregir">Corregir</button>`;
+    $('#corregir').onclick = () => { c.status = null; sel = { us, them }; renderResultado(); };
+    return;
+  }
+  if (c.status === 'pendiente') {
+    box.innerHTML = `<h2>¿Está bien este resultado?</h2>
+      <div class="enorme centro">${us} – ${them}</div>
+      <p class="centro muted">Ustedes ${us} · Ellos ${them}</p>
+      <div class="fila"><button id="si">✔ Sí, confirmar</button><button class="btn-rojo" id="no">✘ No</button></div>`;
+    $('#si').onclick = () => send('/confirm', { ok: true });
+    $('#no').onclick = () => send('/confirm', { ok: false });
+    return;
+  }
+  const opts = (k) => Array.from({ length: g + 1 }, (_, i) => `<button data-k="${k}" data-v="${i}" class="${sel[k] === i ? 'on' : ''}">${i}</button>`).join('');
+  const conflicto = c.status === 'conflicto' ? '<p class="err">No hubo acuerdo con el resultado. Cárguenlo de nuevo o avísenle a la organizadora.</p>' : '';
+  const fin = d => remaining(data.round.endsAt) <= 0 ? '<p class="ok">¡Se terminó el tiempo! Carguen los games que van.</p>' : '';
+  box.innerHTML = `<h2>Cargar resultado</h2>${conflicto}${fin()}
+    <label>Games de ustedes (vos y ${esc(c.partner)})</label><div class="marcador">${opts('us')}</div>
+    <label>Games de ellos</label><div class="marcador">${opts('them')}</div>
+    <button class="btn-block" id="enviar" ${sel.us === null || sel.them === null ? 'disabled' : ''}>Enviar resultado</button>`;
+  box.querySelectorAll('.marcador button').forEach((b) => b.onclick = () => { sel[b.dataset.k] = Number(b.dataset.v); renderResultado(); });
+  $('#enviar').onclick = () => send('/report', sel);
+}
+
+async function send(path, body) {
+  try { await api('/api/me/' + token + path, { method: 'POST', body }); await refresh(); }
+  catch (e) { toast(e.message); }
+}
+
+$('#btnPresente').onclick = async () => { unlockSound(); await send('/present', {}); toast('¡Listo! Ya estás presente'); };
+$('#btnAvisos').onclick = () => { unlockSound(); alertNewRound(); $('#avisos').classList.add('oculto'); toast('Avisos activados'); };
+
+live(refresh);
+</script>
+</body>
+</html>
