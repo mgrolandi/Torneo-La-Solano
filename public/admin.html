@@ -132,14 +132,15 @@
     <!-- JUGADORES -->
     <section id="t-jugadores" class="oculto">
       <div class="card plan"><h2>Cálculo automático</h2><div class="planBox"></div></div>
-      <div class="card">
-        <h2>Invitar por WhatsApp</h2>
+      <div class="card invite" style="border:3px solid var(--acento)">
+        <h2>📲 Link para que se anoten</h2>
         <div class="fila" style="align-items:flex-start">
-          <img class="qr" id="qr" alt="QR de inscripción" style="flex:0 0 180px">
+          <img class="qr invQr" alt="QR de inscripción" style="flex:0 0 160px;width:160px;height:160px">
           <div>
-            <p>Link de inscripción:<br><b id="urlInsc"></b></p>
-            <button class="btn-chico" id="copiarInv">📋 Copiar invitación</button>
-            <a class="btn btn-sec btn-chico" id="bajarQr" download="qr-inscripcion.svg">⬇ Bajar QR</a>
+            <p style="word-break:break-all"><b class="invUrl"></b></p>
+            <a class="btn btn-block invWa" target="_blank" rel="noopener" style="margin-top:0">Compartir por WhatsApp</a>
+            <button class="btn-sec btn-chico invCopiar" style="margin-top:8px">📋 Copiar invitación</button>
+            <a class="btn btn-sec btn-chico invQrBajar" download="qr-inscripcion.svg" style="margin-top:8px">⬇ Bajar QR</a>
           </div>
         </div>
       </div>
@@ -164,6 +165,18 @@
 
     <!-- EVENTO -->
     <section id="t-evento" class="oculto">
+      <div class="card invite" style="border:3px solid var(--acento)">
+        <h2>📲 Link para que se anoten</h2>
+        <div class="fila" style="align-items:flex-start">
+          <img class="qr invQr" alt="QR de inscripción" style="flex:0 0 160px;width:160px;height:160px">
+          <div>
+            <p style="word-break:break-all"><b class="invUrl"></b></p>
+            <a class="btn btn-block invWa" target="_blank" rel="noopener" style="margin-top:0">Compartir por WhatsApp</a>
+            <button class="btn-sec btn-chico invCopiar" style="margin-top:8px">📋 Copiar invitación</button>
+            <a class="btn btn-sec btn-chico invQrBajar" download="qr-inscripcion.svg" style="margin-top:8px">⬇ Bajar QR</a>
+          </div>
+        </div>
+      </div>
       <div class="card">
         <div class="muted">Evento actual</div>
         <h1 id="evNombre" style="margin:2px 0 6px"></h1>
@@ -399,10 +412,7 @@ $('#copiar').onclick = async () => { await navigator.clipboard.writeText(S.round
 
 // ---- Jugadores ----
 function renderJugadores() {
-  const url = evUrl('inscripcion');
-  $('#urlInsc').textContent = url;
-  const qr = '/api/qr.svg?text=' + encodeURIComponent(url);
-  if ($('#qr').getAttribute('src') !== qr) { $('#qr').src = qr; $('#bajarQr').href = qr; }
+  renderInvite();
   const ps = S.players.slice().sort((a, b) => a.name.localeCompare(b.name, 'es'));
   const juegan = ps.filter((p) => p.plays !== false);
   $('#jugTit').textContent = `Inscriptos: ${juegan.length} juegan · ${ps.length - juegan.length} no juegan · ${juegan.filter((p) => p.present && p.active !== false).length} presentes`;
@@ -430,8 +440,11 @@ $('#lista').addEventListener('click', async (e) => {
   const put = (body, msg) => A(EB() + '/players/' + id, { method: 'PUT', body }).then(() => { msg && toast(msg); refresh(); }).catch((x) => alert(x.message));
   if (b.dataset.link) {
     const link = location.origin + '/j/' + p.token;
-    try { await navigator.clipboard.writeText(`Hola ${p.name.split(' ')[0]}! Este es tu link para el torneo ${S.event.name}: ${link}`); toast('Link copiado'); }
-    catch (x) { prompt('Link personal de ' + p.name, link); }
+    const msg = `Hola ${p.name.split(' ')[0]}! Este es tu link para el torneo ${S.event.name}: ${link}`;
+    let tel = (p.phone || '').replace(/\D/g, '');
+    if (tel.length === 10) tel = '549' + tel; // celular argentino sin código de país
+    if (tel.length >= 10) window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(msg), '_blank');
+    else { try { await navigator.clipboard.writeText(msg); toast('Link copiado: pegalo en WhatsApp'); } catch (x) { prompt('Link personal de ' + p.name, link); } }
   }
   if (b.dataset.edit) {
     const name = prompt('Nombre y apellido', p.name); if (name === null) return;
@@ -451,11 +464,20 @@ $('#agregar').onclick = async () => {
     toast('Agregado'); refresh();
   } catch (e) { alert(e.message); }
 };
-$('#copiarInv').onclick = async () => {
-  const url = evUrl('inscripcion');
-  await navigator.clipboard.writeText(`🎾 ¡Torneo de pádel en el ${S.event.name}! Anotate acá: ${url}`);
-  toast('Invitación copiada');
-};
+const invText = () => `🎾 ¡Torneo de pádel: ${S.event.name}! Anotate acá: ${evUrl('inscripcion')}`;
+function renderInvite() {
+  const url = evUrl('inscripcion'), qr = '/api/qr.svg?text=' + encodeURIComponent(url);
+  document.querySelectorAll('.invite').forEach((c) => {
+    c.querySelector('.invUrl').textContent = url;
+    if (c.querySelector('.invQr').getAttribute('src') !== qr) { c.querySelector('.invQr').src = qr; c.querySelector('.invQrBajar').href = qr; }
+    c.querySelector('.invWa').href = 'https://wa.me/?text=' + encodeURIComponent(invText());
+  });
+}
+document.addEventListener('click', async (e) => {
+  if (!e.target.closest('.invCopiar')) return;
+  try { await navigator.clipboard.writeText(invText()); toast('Invitación copiada: pegala en WhatsApp'); }
+  catch (x) { prompt('Copiá este texto:', invText()); }
+});
 
 // ---- Evento ----
 const dec = (x) => String(x).replace('.', ',');
