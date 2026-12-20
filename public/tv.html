@@ -40,6 +40,28 @@
   .podio .nom { font-size: 2.8vw; font-weight: 900; margin-bottom: .6vw; }
   .podio .bar { background: var(--acento2); color: var(--primario); border-radius: 1vw 1vw 0 0; font-size: 6vw; font-weight: 900; display: flex; align-items: flex-start; justify-content: center; padding-top: 1vw; }
   .podio .dat { font-size: 1.4vw; opacity: .85; margin-top: .4vw; }
+  /* Tablet o pantalla vertical: todo en una columna */
+  @media (orientation: portrait) {
+    body { overflow-y: auto; height: auto; }
+    .wrap { height: auto; min-height: 100vh; padding: 3vw; gap: 2.5vw; }
+    .top img { height: 14vw; }
+    .top .nombre { font-size: 5vw; }
+    .top .nombre #nombre { font-size: 3.4vw !important; }
+    .top { flex-wrap: wrap; }
+    .top .ronda { font-size: 4vw; }
+    .top .timer { font-size: 10vw; }
+    .cuerpo { grid-template-columns: 1fr; gap: 3vw; }
+    .canchas { gap: 2vw; grid-auto-rows: auto; }
+    .cancha { grid-template-columns: 15vw 1fr auto; padding: 2vw 2.5vw; border-radius: 2vw; }
+    .cancha .num { font-size: 2.4vw; } .cancha .num b { font-size: 8vw; }
+    .cancha .eq { font-size: 3.8vw; } .cancha .eq .v { font-size: 2.6vw; }
+    .cancha .res { font-size: 6vw; } .cancha .res small { font-size: 2vw; }
+    .tabla { border-radius: 2vw; padding: 2vw 2.5vw; }
+    .tabla h2 { font-size: 3.6vw; } .tabla table { font-size: 3vw; } .tabla th { font-size: 2vw; }
+    .descansan { font-size: 3vw; border-radius: 2vw; padding: 2vw 2.5vw; }
+    .espera { flex-direction: column; } .espera img { width: 60vw; } .espera .big { font-size: 8vw; } .espera p { font-size: 4vw; }
+    .podio .col { width: 30vw; } .podio .nom { font-size: 4.5vw; } .podio .dat { font-size: 2.4vw; }
+  }
   #pantallaCompleta { position: fixed; right: 1vw; bottom: 1vw; font-size: 14px; padding: 8px 12px; opacity: .5; }
 </style>
 </head>
