@@ -89,6 +89,17 @@
         <button class="btn-block" id="btnRonda">Armar ronda</button>
         <label class="sw" style="margin-top:12px"><input type="checkbox" id="autoNext"> Armar la siguiente ronda automáticamente cuando se completen los resultados</label>
       </div>
+      <div class="card">
+        <h2>📣 Avisar a todos</h2>
+        <p class="muted">Aparece en el celular de cada jugador (vibra si tiene la página abierta) y en la TV.</p>
+        <div class="opciones" id="avisosRapidos" style="margin-bottom:10px">
+          <button class="btn-chico">Faltan 5 minutos</button>
+          <button class="btn-chico">¡Tiempo! Carguen el resultado</button>
+          <button class="btn-chico">Ya sale la próxima ronda</button>
+        </div>
+        <div class="fila"><input id="avisoTxt" placeholder="Escribí un aviso…" maxlength="200"><button id="avisoEnviar" style="flex:0 0 auto">Enviar</button></div>
+        <p id="avisoActual" class="muted"></p>
+      </div>
       <div class="card oculto" id="rondaActual">
         <div class="fila"><h2 id="rondaTit" style="margin:0"></h2><div class="timer grande" id="rondaTimer" style="text-align:right"></div></div>
         <div class="fila" style="margin:10px 0">
@@ -335,6 +346,7 @@ function renderTorneo() {
   const canchas = Math.min(e.courts, Math.floor(pres / 4));
   $('#estadoSub').textContent = `${pres} presentes de ${activos.length} jugadores · se usan ${canchas} de ${e.courts} canchas · juegan ${canchas * 4}, descansan ${Math.max(0, pres - canchas * 4)}`;
   $('#autoNext').checked = !!e.autoNext;
+  $('#avisoActual').innerHTML = S.notice ? `Aviso activo: <b>${esc(S.notice.text)}</b> · <a href="#" id="avisoQuitar">quitar</a>` : '';
 
   let banner = '';
   if (r && S.roundComplete && e.status !== 'cerrado') banner = `<div class="banner verde">✔ Ronda ${r.n} completa</div>`;
@@ -372,6 +384,11 @@ document.addEventListener('click', (ev) => {
   if (t) act(EB() + '/timer', { addMinutes: +t.dataset.timer });
 });
 
+const enviarAviso = (text) => act(EB() + '/notice', { text }, text ? 'Aviso enviado' : 'Aviso quitado');
+$('#avisosRapidos').onclick = (e) => { const b = e.target.closest('button'); if (b) enviarAviso(b.textContent); };
+$('#avisoEnviar').onclick = () => { const t = $('#avisoTxt').value.trim(); if (t) { enviarAviso(t); $('#avisoTxt').value = ''; } };
+$('#avisoTxt').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#avisoEnviar').click(); });
+document.addEventListener('click', (e) => { if (e.target.id === 'avisoQuitar') { e.preventDefault(); enviarAviso(''); } });
 $('#btnRonda').onclick = () => act(EB() + '/round', {}, 'Ronda armada');
 $('#autoNext').onchange = (e) => act(EB() + '/config', { autoNext: e.target.checked }, e.target.checked ? 'Ronda automática activada' : 'Ronda automática desactivada');
 $('#timerRestart').onclick = () => confirm('¿Reiniciar el timer de esta ronda?') && act(EB() + '/timer', { restart: true });

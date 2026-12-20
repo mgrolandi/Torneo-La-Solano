@@ -35,6 +35,7 @@
 
   <div class="card"><h1 id="nombre">…</h1><div id="sub" class="muted"></div></div>
 
+  <div id="aviso" class="card oculto" style="background:var(--acento2);border:3px solid var(--primario)"></div>
   <div id="podio" class="card oculto"></div>
 
   <button id="btnPresente" class="btn-block presente oculto">📍 Estoy acá</button>
@@ -70,7 +71,7 @@ if (new URLSearchParams(location.search).has('nuevo')) {
   history.replaceState(null, '', location.pathname);
 }
 
-let lastRound = null, sel = { us: null, them: null }, data = null;
+let lastNotice = null, lastRound = null, sel = { us: null, them: null }, data = null;
 
 async function refresh() {
   try {
@@ -92,6 +93,11 @@ function render() {
   // Aviso de ronda nueva
   const rn = d.round ? d.round.n : 0;
   if (lastRound !== null && rn > lastRound) { alertNewRound(); sel = { us: null, them: null }; }
+  const nAt = d.notice ? d.notice.at : 0;
+  if (lastNotice !== null && nAt > lastNotice) alertNewRound();
+  lastNotice = nAt;
+  $('#aviso').classList.toggle('oculto', !d.notice);
+  if (d.notice) $('#aviso').innerHTML = `<div class="muted" style="color:var(--primario)">📣 Aviso de la organización</div><div class="grande" style="color:var(--primario)">${esc(d.notice.text)}</div>`;
   lastRound = rn;
 
   const closed = e.status === 'cerrado';

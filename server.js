@@ -127,6 +127,12 @@ function roundText() {
   return lines.join('\n');
 }
 
+// Aviso de la organizadora: se muestra en los links personales y en la TV durante 15 minutos
+function activeNotice() {
+  const n = state.notice;
+  return n && Date.now() - n.at < 15 * 60000 ? n : null;
+}
+
 // ---------- Tiempo real (Server-Sent Events) ----------
 app.get('/api/stream', (req, res) => {
   res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
@@ -208,6 +214,7 @@ app.get('/api/me/:token', (req, res) => {
     stats: mine ? { pos: mine.pos, of: rk.length, matches: mine.matches, games: mine.games, avg: mine.avg } : null,
     ranking: rk.map((x) => ({ pos: x.pos, name: x.name, matches: x.matches, games: x.games, avg: x.avg, me: x.id === p.id })),
     podium: state.event.status === 'cerrado' ? podium() : null,
+    notice: activeNotice(),
   });
 });
 
@@ -266,6 +273,7 @@ app.get('/api/e/:eid/tv', withEvent, (req, res) => {
     round: r ? { n: r.n, startedAt: r.startedAt, endsAt: r.endsAt, matches: r.matches.map(matchView), resting: r.resting.map(nameOf), complete: M.roundComplete(r) } : null,
     ranking: M.ranking(state).map((x) => ({ pos: x.pos, name: x.name, matches: x.matches, games: x.games, avg: x.avg })),
     podium: state.event.status === 'cerrado' ? podium() : null,
+    notice: activeNotice(),
   });
 });
 
@@ -316,6 +324,7 @@ app.get('/api/admin/e/:eid/state', withEvent, (req, res) => {
     ranking: M.ranking(state),
     roundText: roundText(),
     plan: plan(),
+    notice: activeNotice(),
     id: state.id,
   });
 });
@@ -441,6 +450,13 @@ app.post('/api/admin/e/:eid/result', withEvent, (req, res) => {
   }
   commit();
   maybeAutoNext();
+  res.json({ ok: true });
+});
+
+app.post('/api/admin/e/:eid/notice', withEvent, (req, res) => {
+  const text = cleanText(req.body.text, 200);
+  state.notice = text ? { text, at: Date.now() } : null;
+  commit();
   res.json({ ok: true });
 });
 
