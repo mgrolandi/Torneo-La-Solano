@@ -242,7 +242,7 @@ app.get('/api/tv', (req, res) => {
 app.get('/api/qr.svg', async (req, res) => {
   const text = String(req.query.text || '').slice(0, 300);
   if (!text) return res.status(400).end();
-  const svg = await QRCode.toString(text, { type: 'svg', margin: 1, color: { dark: '#0d2b45', light: '#ffffff' } });
+  const svg = await QRCode.toString(text, { type: 'svg', margin: 1, color: { dark: '#01203f', light: '#ffffff' } });
   res.type('image/svg+xml').send(svg);
 });
 

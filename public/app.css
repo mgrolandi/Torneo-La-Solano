@@ -1,12 +1,12 @@
-/* Colores provisorios: se ajustan con el logo de La Solano */
+/* Paleta oficial de La Solano Club Social */
 :root {
-  --primario: #0d2b45;
-  --acento: #2e9d5b;
-  --acento2: #f2b630;
-  --fondo: #f3f5f2;
+  --primario: #01203f;
+  --acento: #01814e;
+  --acento2: #c5fd5c;
+  --fondo: #f1f2f1;
   --tarjeta: #ffffff;
   --texto: #1b1f23;
-  --suave: #5f6b73;
+  --suave: #5d6670;
   --rojo: #c0392b;
   --radio: 16px;
 }
@@ -14,7 +14,7 @@
 html, body { margin: 0; }
 body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--fondo); color: var(--texto); font-size: 18px; line-height: 1.35; }
 header.top { background: var(--primario); color: #fff; padding: 10px 16px; display: flex; align-items: center; gap: 12px; }
-header.top img { height: 48px; width: auto; background: #fff; border-radius: 10px; padding: 3px; }
+header.top img { height: 56px; width: auto; }
 header.top .t { font-weight: 800; font-size: 20px; }
 header.top .s { font-size: 14px; opacity: .85; }
 main { max-width: 640px; margin: 0 auto; padding: 16px; }
@@ -40,7 +40,7 @@ button:disabled { opacity: .45; cursor: default; }
 .grande { font-size: 30px; font-weight: 800; line-height: 1.2; }
 .enorme { font-size: 44px; font-weight: 900; }
 .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; background: #e5eae7; font-size: 14px; font-weight: 700; }
-.pill.verde { background: #d7f0e0; color: #1e6b3d; }
+.pill.verde { background: #e4fbc4; color: #015e4b; }
 .pill.amarilla { background: #fdf0cc; color: #7a5a00; }
 .pill.roja { background: #f8d7d3; color: #8c2318; }
 table { width: 100%; border-collapse: collapse; font-size: 16px; }
@@ -55,3 +55,6 @@ tr.yo td { background: #fff6d8; font-weight: 800; }
 .centro { text-align: center; }
 .oculto { display: none !important; }
 .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: #222; color: #fff; padding: 12px 18px; border-radius: 12px; font-weight: 700; z-index: 99; }
+
+.btn-dark { background: var(--primario); }
+button:not(.btn-sec):not(.btn-rojo):not(.btn-dark):active { background: #015e4b; }
