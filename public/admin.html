@@ -408,10 +408,14 @@ function renderEvento() {
   if (p.players < 4) {
     html = `<p>Hay <b>${p.players}</b> ${p.basedOn} que juegan. Con al menos 4 la app calcula cuántas canchas usar.</p>`;
   } else {
+    const pl = (n) => `${n} cancha${n > 1 ? 's' : ''}`;
     html = `<p>Con <b>${p.players} ${p.basedOn}</b> y <b>${dec(e.hours)} h</b> entran <b>${p.rounds} rondas</b>.</p>
-      <div class="banner verde" style="margin:8px 0">Conviene usar ${p.recommended} cancha${p.recommended > 1 ? 's' : ''} → cada uno juega unos ${dec(p.perPlayer)} partidos</div>
-      <p class="muted">Por ronda juegan ${p.recommended * 4} y descansan ${p.resting}. ${e.courtsManual ? (e.courts !== p.recommended ? `<b>Ahora están fijadas a mano ${e.courts} canchas.</b>` : 'Canchas fijadas a mano.') : 'Las canchas se ajustan solas a medida que se anota gente.'}</p>
-      ${e.courtsManual && e.courts !== p.recommended ? `<button class="btn-chico" data-usar="${p.recommended}">Usar ${p.recommended} canchas (automático)</button>` : ''}`;
+      <div class="banner verde" style="margin:8px 0">Necesitan ${pl(p.recommended)} de las ${p.available} del club</div>
+      <p>Por ronda juegan ${p.recommended * 4} y descansan ${p.resting}. Cada uno juega unos <b>${dec(p.perPlayer)} partidos</b>${p.resting ? ' y nadie descansa dos rondas seguidas' : ''}.</p>
+      ${!p.enough ? `<p class="err">Con ${pl(p.available)} no alcanza para que todos descansen parejo: algunos van a descansar dos rondas seguidas.</p>` : ''}
+      ${p.maxUsable > p.recommended ? `<p class="muted">Si quieren jugar más, con ${pl(p.maxUsable)} cada uno juega unos ${dec(p.maxPerPlayer)} partidos.</p>` : ''}
+      <p class="muted">${e.courtsManual ? (e.courts !== p.recommended ? `<b>Ahora están fijadas a mano ${pl(e.courts)}.</b>` : 'Canchas fijadas a mano.') : 'Las canchas se ajustan solas a medida que se anota gente.'}</p>
+      ${e.courtsManual && e.courts !== p.recommended ? `<button class="btn-chico" data-usar="${p.recommended}">Volver al cálculo automático (${pl(p.recommended)})</button>` : ''}`;
   }
   document.querySelectorAll('.planBox').forEach((el) => (el.innerHTML = html));
 }
@@ -474,8 +478,9 @@ $('#calcular').onclick = async () => {
   const rec = k.rows.find((r) => r.courts === k.recommended);
   box.innerHTML = `<h2>Resultado</h2>
     <p>En <b>${k.hours} h</b> entran <b>${k.rounds} rondas</b> de ${k.minutes} minutos.</p>
-    <div class="banner verde">Recomendado: ${rec.courts} cancha${rec.courts > 1 ? 's' : ''} → cada uno juega unos ${String(rec.perPlayer).replace('.', ',')} partidos</div>
-    <p class="muted">Para que nadie descanse dos rondas seguidas hacen falta al menos <b>${k.minCourtsNoDoubleRest}</b> canchas (con ${k.players} personas). Con ${k.maxCourts} canchas juegan casi todos siempre.</p>
+    <div class="banner verde">Necesitan ${rec.courts} cancha${rec.courts > 1 ? 's' : ''} → cada uno juega unos ${String(rec.perPlayer).replace('.', ',')} partidos</div>
+    <p class="muted">Es la menor cantidad de canchas con la que nadie descansa dos rondas seguidas${obj ? ` y cada uno llega a ${obj} partidos` : ''}. Más canchas = más partidos por persona (ver tabla).</p>
+    ${!k.enough ? '<p class="err">Con las canchas del club no alcanza para que nadie descanse dos rondas seguidas.</p>' : ''}
     <div style="overflow-x:auto"><table><thead><tr><th>Canchas</th><th class="n">Juegan</th><th class="n">Descansan</th><th class="n">Partidos c/u</th>${obj ? `<th class="n">Horas para ${obj} partidos</th>` : ''}<th>Notas</th></tr></thead><tbody>
     ${k.rows.map((r) => `<tr class="${r.courts === k.recommended ? 'rec' : ''}"><td>${r.courts}</td><td class="n">${r.playing}</td><td class="n">${r.resting}</td><td class="n">${String(r.perPlayer).replace('.', ',')}</td>${obj ? `<td class="n">${String(r.hoursForTarget).replace('.', ',')} h</td>` : ''}<td>${!r.noDoubleRest ? '⚠ algunos descansan 2 seguidas' : !r.noTriplePlay ? 'algunos juegan 3 seguidas' : r.resting === 0 ? 'nadie descansa' : '✔ descansos parejos'}</td></tr>`).join('')}
     </tbody></table></div>

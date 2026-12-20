@@ -281,7 +281,12 @@ function plan() {
   const players = basedOn === 'presentes' ? presentes : juegan.length;
   const calc = M.calculator({ players, hours: e.hours, minutes: e.roundMinutes, courtsAvailable: e.courtsAvailable || e.courts });
   const rec = calc.rows.find((r) => r.courts === calc.recommended) || null;
-  return { basedOn, players, rounds: calc.rounds, recommended: calc.recommended, perPlayer: rec ? rec.perPlayer : 0, resting: rec ? rec.resting : 0 };
+  const max = calc.rows[calc.rows.length - 1] || null;
+  return {
+    basedOn, players, rounds: calc.rounds, recommended: calc.recommended, perPlayer: rec ? rec.perPlayer : 0, resting: rec ? rec.resting : 0,
+    available: e.courtsAvailable || e.courts, enough: calc.enough,
+    maxUsable: max ? max.courts : 0, maxPerPlayer: max ? max.perPlayer : 0,
+  };
 }
 
 // Si no se eligieron las canchas a mano, se ajustan solas a lo recomendado
