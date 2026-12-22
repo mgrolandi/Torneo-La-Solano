@@ -51,6 +51,12 @@
     <p class="muted">Dejá esta página abierta durante el torneo.</p>
   </div>
 
+  <div id="misRondas" class="card oculto">
+    <h2>Tus rondas</h2>
+    <div id="rondasBox" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+    <p class="muted" id="rondasTxt"></p>
+  </div>
+
   <div id="misStats" class="card oculto">
     <h2>Mis números</h2>
     <div class="stats" id="statsBox"></div>
@@ -135,6 +141,16 @@ function render() {
   tickTimers();
 
   renderResultado();
+
+  // Mis rondas (fixture)
+  const mr = d.myRounds && d.myRounds.length && !closed ? d.myRounds : null;
+  $('#misRondas').classList.toggle('oculto', !mr);
+  if (mr) {
+    const cur = d.round ? d.round.n : 0;
+    $('#rondasBox').innerHTML = mr.map((r) => `<span class="pill ${r.plays ? 'verde' : ''}" style="font-size:16px;padding:6px 10px;${r.n === cur ? 'outline:3px solid var(--primario)' : ''}">R${r.n} ${r.plays ? 'juega' : 'descansa'}</span>`).join('');
+    const prox = mr.filter((r) => r.plays && r.n > cur).map((r) => r.n);
+    $('#rondasTxt').textContent = `Jugás ${mr.filter((r) => r.plays).length} partidos.` + (prox.length ? ` Próximas rondas: ${prox.join(', ')}.` : '') + ' Las parejas se arman en cada ronda según la tabla.';
+  }
 
   // Mis números
   if (d.stats && d.me.plays) {

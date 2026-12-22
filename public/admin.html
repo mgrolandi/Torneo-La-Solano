@@ -32,6 +32,15 @@
   .qr { width: 180px; height: 180px; }
   pre { white-space: pre-wrap; background: #f3f5f2; padding: 10px; border-radius: 10px; font-size: 15px; }
   details summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
+  .canchasOpc { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+  .canchasOpc button { background: #e5eae7; color: var(--texto); text-align: left; padding: 10px 12px; font-size: 16px; }
+  .canchasOpc button span { display: block; font-size: 13px; font-weight: 500; margin-top: 2px; }
+  .canchasOpc button.on { background: var(--primario); color: #fff; }
+  .fx { overflow-x: auto; }
+  .fx table { font-size: 14px; }
+  .fx td.j { background: #e4fbc4; text-align: center; font-weight: 800; color: #015e4b; }
+  .fx td.d { text-align: center; color: #aaa; }
+  .fx th, .fx td { padding: 5px 4px; white-space: nowrap; }
   .hist { font-family: ui-monospace, monospace; letter-spacing: 1px; }
 </style>
 </head>
@@ -186,6 +195,16 @@
         <div id="evInsc" style="margin-top:8px"></div>
       </div>
       <div class="card plan"><h2>Cálculo automático</h2><div class="planBox"></div></div>
+      <div class="card" id="fixtureCard">
+        <h2>Fixture</h2>
+        <p class="muted">Arma desde ya quién juega y quién descansa en cada ronda, con las canchas elegidas. Las parejas y rivales de cada ronda se arman en el momento según la tabla (así es el Mexicano).</p>
+        <div class="grid2">
+          <div><label>Rondas</label><input id="fxRondas" type="number" min="1" max="40" inputmode="numeric"></div>
+          <div><label>Con</label><select id="fxBase"><option value="inscriptos">Todos los inscriptos que juegan</option><option value="presentes">Solo los presentes</option></select></div>
+        </div>
+        <button class="btn-block" id="fxArmar">Armar fixture</button>
+        <div id="fxVista"></div>
+      </div>
       <div class="card">
         <h2>Datos del evento actual</h2>
         <label>Nombre del evento</label><input id="cNombre">
@@ -504,11 +523,51 @@ function renderEvento() {
       <p>Por ronda juegan ${p.recommended * 4} y descansan ${p.resting}. Cada uno juega unos <b>${dec(p.perPlayer)} partidos</b>${p.resting ? ' y nadie descansa dos rondas seguidas' : ''}.</p>
       ${!p.enough ? `<p class="err">Con ${pl(p.available)} no alcanza para que todos descansen parejo: algunos van a descansar dos rondas seguidas.</p>` : ''}
       ${p.maxUsable > p.recommended ? `<p class="muted">Si quieren jugar más, con ${pl(p.maxUsable)} cada uno juega unos ${dec(p.maxPerPlayer)} partidos.</p>` : ''}
-      <p class="muted">${e.courtsManual ? (e.courts !== p.recommended ? `<b>Ahora están fijadas a mano ${pl(e.courts)}.</b>` : 'Canchas fijadas a mano.') : 'Las canchas se ajustan solas a medida que se anota gente.'}</p>
-      ${e.courtsManual && e.courts !== p.recommended ? `<button class="btn-chico" data-usar="${p.recommended}">Volver al cálculo automático (${pl(p.recommended)})</button>` : ''}`;
+      <h3 style="margin:16px 0 6px">¿Cuántas canchas usan?</h3>
+      <div class="canchasOpc">${p.options.map((o) => `<button data-canchas="${o.courts}" class="${o.courts === e.courts ? 'on' : ''}">
+        <b>${pl(o.courts)}${o.courts === p.recommended ? ' ⭐' : ''}</b><span>${dec(o.perPlayer)} partidos c/u · descansan ${o.resting}${o.noDoubleRest ? '' : ' · ⚠ algunos 2 seguidas'}</span></button>`).join('')}</div>
+      <p class="muted">⭐ = recomendado. ${e.courtsManual ? (e.courts !== p.recommended ? `Elegiste ${pl(e.courts)}.` : '') + ` <a href="#" data-usar="1">Volver al automático</a>` : 'En automático: se ajusta sola a medida que se anota gente.'}</p>`;
   }
   document.querySelectorAll('.planBox').forEach((el) => (el.innerHTML = html));
+  renderFixture();
 }
+function renderFixture() {
+  const e = S.event, fx = S.fixture;
+  if (!$('#fxRondas').value || document.activeElement !== $('#fxRondas')) $('#fxRondas').value = fx ? fx.rounds.length : (S.plan.rounds || 9);
+  $('#fxArmar').textContent = fx ? 'Rehacer fixture' : `Armar fixture con ${e.courts} cancha${e.courts > 1 ? 's' : ''}`;
+  if (!fx) { $('#fxVista').innerHTML = ''; return; }
+  const cnt = {}; fx.players.forEach((id) => (cnt[id] = 0));
+  fx.rounds.forEach((r) => r.plays.forEach((id) => cnt[id]++));
+  const vals = Object.values(cnt);
+  const rows = fx.players.slice().sort((a, b) => fx.names[a].localeCompare(fx.names[b], 'es'));
+  const nums = fx.rounds.map((_, i) => fx.startRound + i);
+  $('#fxVista').innerHTML = `
+    <div class="banner verde" style="margin-top:14px">${fx.courts} cancha${fx.courts > 1 ? 's' : ''} · ${fx.rounds.length} rondas · cada uno juega entre ${Math.min(...vals)} y ${Math.max(...vals)} partidos</div>
+    ${fx.missing.length ? `<p class="err">No están en el fixture (se anotaron después): ${esc(fx.missing.join(', '))}. Tocá “Rehacer fixture” para sumarlos.</p>` : ''}
+    <div class="fx"><table><thead><tr><th>Jugador</th>${nums.map((n) => `<th class="n">R${n}</th>`).join('')}<th class="n">PJ</th></tr></thead><tbody>
+    ${rows.map((id) => `<tr><td>${esc(fx.names[id])}</td>${fx.rounds.map((r) => r.plays.includes(id) ? '<td class="j">J</td>' : '<td class="d">–</td>').join('')}<td class="n"><b>${cnt[id]}</b></td></tr>`).join('')}
+    </tbody></table></div>
+    <p class="muted">J = juega · – = descansa. Cada jugador ve sus rondas en su link. Si el día del torneo falta alguien, la app lo reemplaza sola con quien corresponda.</p>
+    <div class="fila"><button class="btn-dark btn-chico" id="fxCopiar">📋 Copiar fixture para WhatsApp</button><button class="btn-sec btn-chico" id="fxBorrar">Borrar fixture</button></div>`;
+}
+$('#fxArmar').onclick = () => {
+  if (S.fixture && !confirm('¿Rehacer el fixture? Se recalcula quién juega y quién descansa desde la próxima ronda.')) return;
+  act(EB() + '/fixture', { courts: S.event.courts, rounds: +$('#fxRondas').value, base: $('#fxBase').value }, 'Fixture armado');
+};
+document.addEventListener('click', async (ev) => {
+  if (ev.target.id === 'fxBorrar' && confirm('¿Borrar el fixture? Las rondas se van a armar en el momento.')) {
+    try { await A(EB() + '/fixture', { method: 'DELETE' }); toast('Fixture borrado'); refresh(); } catch (x) { alert(x.message); }
+  }
+  if (ev.target.id === 'fxCopiar') {
+    const fx = S.fixture;
+    const lines = [`🎾 ${S.event.name} – Fixture (J = juega)`];
+    fx.players.slice().sort((a, b) => fx.names[a].localeCompare(fx.names[b], 'es')).forEach((id) => {
+      const js = fx.rounds.map((r, i) => r.plays.includes(id) ? fx.startRound + i : null).filter(Boolean);
+      lines.push(`${fx.names[id]}: juega en rondas ${js.join(', ')}`);
+    });
+    try { await navigator.clipboard.writeText(lines.join('\n')); toast('Fixture copiado'); } catch (x) { prompt('Copiá el fixture:', lines.join(' | ')); }
+  }
+});
 document.addEventListener('click', (ev) => {
   const ins = ev.target.closest('[data-insc]');
   if (ins) {
@@ -516,7 +575,14 @@ document.addEventListener('click', (ev) => {
     if (!cerrar || confirm('¿Cerrar la inscripción? Nadie más se va a poder anotar con el link (vos podés seguir agregando gente a mano).'))
       act(EB() + '/config', { registrationClosed: cerrar }, cerrar ? 'Inscripción cerrada' : 'Inscripción abierta');
   }
-  if (ev.target.closest('[data-usar]')) act(EB() + '/config', { courtsAuto: true }, 'Canchas en automático');
+  if (ev.target.closest('[data-usar]')) { ev.preventDefault(); act(EB() + '/config', { courtsAuto: true }, 'Canchas en automático'); }
+  const cb = ev.target.closest('[data-canchas]');
+  if (cb) {
+    const n = +cb.dataset.canchas;
+    if (S.event.fixture && !confirm('Ya hay un fixture armado. Si cambiás las canchas se borra y tenés que armarlo de nuevo. ¿Seguimos?')) return;
+    (S.event.fixture ? A(EB() + '/fixture', { method: 'DELETE' }) : Promise.resolve())
+      .then(() => act(EB() + '/config', { courts: n }, `${n} cancha${n > 1 ? 's' : ''}`));
+  }
 });
 function fillConfig() {
   const e = S.event;

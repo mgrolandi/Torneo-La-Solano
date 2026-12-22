@@ -212,6 +212,7 @@ app.get('/api/me/:token', (req, res) => {
     me: { name: p.name, present: !!p.present, active: p.active !== false, plays: p.plays !== false },
     round: r ? { n: r.n, startedAt: r.startedAt, endsAt: r.endsAt, complete: M.roundComplete(r) } : null,
     current,
+    myRounds: state.event.fixture ? state.event.fixture.rounds.map((r, i) => ({ n: state.event.fixture.startRound + i, plays: r.plays.includes(p.id) })).filter((r) => state.event.fixture.players.includes(p.id)) : null,
     stats: mine ? { pos: mine.pos, of: rk.length, matches: mine.matches, games: mine.games, avg: mine.avg } : null,
     ranking: rk.map((x) => ({ pos: x.pos, name: x.name, matches: x.matches, games: x.games, avg: x.avg, me: x.id === p.id })),
     podium: state.event.status === 'cerrado' ? podium() : null,
@@ -325,6 +326,7 @@ app.get('/api/admin/e/:eid/state', withEvent, (req, res) => {
     ranking: M.ranking(state),
     roundText: roundText(),
     plan: plan(),
+    fixture: fixtureView(),
     notice: activeNotice(),
     id: state.id,
   });
@@ -344,6 +346,7 @@ function plan() {
     basedOn, players, rounds: calc.rounds, recommended: calc.recommended, perPlayer: rec ? rec.perPlayer : 0, resting: rec ? rec.resting : 0,
     available: e.courtsAvailable || e.courts, enough: calc.enough,
     maxUsable: max ? max.courts : 0, maxPerPlayer: max ? max.perPlayer : 0,
+    options: calc.rows.map((r) => ({ courts: r.courts, perPlayer: r.perPlayer, resting: r.resting, noDoubleRest: r.noDoubleRest })),
   };
 }
 
@@ -455,6 +458,40 @@ app.post('/api/admin/e/:eid/result', withEvent, (req, res) => {
   res.json({ ok: true });
 });
 
+// Fixture: quién juega y descansa en cada ronda (desde la próxima ronda)
+function fixtureView() {
+  const fx = state.event.fixture;
+  if (!fx) return null;
+  const ids = new Set(fx.players);
+  const inPlan = state.players.filter((p) => M.isActive(p) && !ids.has(p.id)).map((p) => p.name);
+  return { ...fx, names: Object.fromEntries(fx.players.map((id) => [id, nameOf(id)])), missing: inPlan };
+}
+
+app.post('/api/admin/e/:eid/fixture', withEvent, (req, res) => {
+  const e = state.event;
+  const courts = num(req.body.courts, 1, e.courtsAvailable || 30, e.courts);
+  const count = num(req.body.rounds, 1, 40, Math.floor((e.hours * 60) / e.roundMinutes) || 9);
+  const juegan = state.players.filter(M.isActive);
+  const presentes = juegan.filter((p) => p.present);
+  const base = req.body.base === 'presentes' ? presentes : juegan;
+  try {
+    e.fixture = M.buildFixture(state, base.map((p) => p.id), courts, count);
+    e.fixture.base = req.body.base === 'presentes' ? 'presentes' : 'inscriptos';
+    e.courts = e.fixture.courts;
+    e.courtsManual = true;
+    commit();
+    res.json({ ok: true });
+  } catch (x) {
+    res.status(400).json({ error: x.message });
+  }
+});
+
+app.delete('/api/admin/e/:eid/fixture', withEvent, (req, res) => {
+  state.event.fixture = null;
+  commit();
+  res.json({ ok: true });
+});
+
 app.post('/api/admin/e/:eid/notice', withEvent, (req, res) => {
   const text = cleanText(req.body.text, 200);
   state.notice = text ? { text, at: Date.now() } : null;
@@ -511,6 +548,7 @@ app.post('/api/admin/e/:eid/reset', withEvent, (req, res) => {
   const mode = req.body.mode;
   if (mode === 'rondas') {
     state.rounds = [];
+    state.event.fixture = null;
     state.event.status = 'inscripcion';
     for (const p of state.players) p.present = false;
   } else if (mode === 'todo') {
